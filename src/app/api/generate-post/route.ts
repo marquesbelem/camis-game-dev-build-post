@@ -1,0 +1,43 @@
+import { NextResponse } from 'next/server';
+import { extractPublicRepository, RepoExtractionError } from '@/lib/repo-extractor';
+import { buildPostsFromAnalysis } from '@/lib/post-generator/generator';
+import type { Locale, PostAngle } from '@/types/repo';
+
+export async function POST(request: Request) {
+  let body: { url?: unknown; locale?: unknown; angle?: unknown };
+  try {
+    body = (await request.json()) as { url?: unknown; locale?: unknown; angle?: unknown };
+  } catch {
+    return NextResponse.json({ errorCode: 'INVALID_JSON' }, { status: 400 });
+  }
+
+  const rawUrl = typeof body.url === 'string' ? body.url.trim() : '';
+  if (!rawUrl) {
+    return NextResponse.json({ errorCode: 'EMPTY_URL' }, { status: 400 });
+  }
+
+  const locale: Locale = body.locale === 'en' ? 'en' : 'pt';
+  const angle: PostAngle =
+    body.angle === 'devlog' || body.angle === 'technical' ? body.angle : 'showcase';
+
+  try {
+    const analysis = await extractPublicRepository(rawUrl);
+    const initialPosts = buildPostsFromAnalysis(analysis, locale, angle);
+    return NextResponse.json({ analysis, initialPosts }, { status: 200 });
+  } catch (err) {
+    if (err instanceof RepoExtractionError) {
+      const status =
+        err.code === 'INVALID_URL'
+          ? 400
+          : err.code === 'REPO_NOT_FOUND_OR_PRIVATE'
+            ? 404
+            : 502;
+      return NextResponse.json({ errorCode: err.code, message: err.message }, { status });
+    }
+
+    return NextResponse.json(
+      { errorCode: 'UNEXPECTED_ERROR', message: 'Unexpected extraction failure.' },
+      { status: 500 }
+    );
+  }
+}

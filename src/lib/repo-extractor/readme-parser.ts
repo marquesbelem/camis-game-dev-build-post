@@ -1,0 +1,363 @@
+import type { RepoImageItem, RepoPlatform } from '@/types/repo';
+
+export interface ReadmeImageContext {
+  platform: RepoPlatform;
+  namespacePath: string;
+  branch: string;
+  readmePath?: string;
+}
+
+export interface ParsedReadmeResult {
+  cleanTitle: string;
+  summaryParagraphs: string[];
+  features: string[];
+  detectedDemoUrl: string | null;
+  images: RepoImageItem[];
+}
+
+const BOILERPLATE_PATTERNS = [
+  /^git\s+clone\b/i,
+  /^npm\s+(install|run|ci)\b/i,
+  /^yarn\s+(install|dev|build)\b/i,
+  /^pnpm\s+(install|dev|build)\b/i,
+  /^table\s+of\s+contents$/i,
+  /^sum[áa]rio$/i,
+  /^índice$/i,
+  /^indice$/i,
+  /^license$/i,
+  /^licen[çc]a$/i,
+];
+
+const FEATURE_SECTION_HINTS =
+  /(feature|funcionalidade|recurso|highlight|what it does|o que faz|capabilit|diferencia|objetivo|about|sobre|overview)/i;
+
+const IGNORE_SECTION_HINTS =
+  /(install|instala[çc][ãa]o|setup|getting started|como rodar|usage|uso|license|licen[çc]a|contribut|autor|author|credit|acknowledg|changelog)/i;
+
+const BADGE_URL_PATTERNS = [
+  'shields.io',
+  'badgen.net',
+  'badge.fury.io',
+  '/badge.svg',
+  'actions/workflows/',
+  'travis-ci',
+  'circleci',
+  'codecov.io',
+  'coveralls.io',
+  'sonarcloud.io',
+  'buymeacoffee.com',
+  'ko-fi.com',
+  'contrib.rocks',
+  'komarev.com',
+  'skillicons.dev',
+  'readme-typing-svg',
+  'github-readme-stats',
+  'star-history.com',
+  'vercel.com/button',
+  'netlify.com/img/deploy',
+];
+
+function stripInlineMarkdown(text: string): string {
+  return text
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // remove markdown images
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // keep anchor text
+    .replace(/<[^>]+>/g, ' ') // strip HTML tags
+    .replace(/`([^`]+)`/g, '$1') // unwrap inline code
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/_([^_]+)_/g, '$1')
+    .replace(/^\s*>\s*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function humanizeRepoName(repoName: string): string {
+  return repoName
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim();
+}
+
+function detectDemoUrlFromMarkdown(rawMarkdown: string): string | null {
+  const urlMatches = rawMarkdown.match(/https?:\/\/[^\s)"'>]+/gi) ?? [];
+  for (const rawUrl of urlMatches) {
+    const clean = rawUrl.replace(/[.,;!?]+$/, '');
+    const lower = clean.toLowerCase();
+    if (
+      lower.includes('github.com') ||
+      lower.includes('githubusercontent.com') ||
+      lower.includes('gitlab.com') ||
+      lower.includes('shields.io') ||
+      lower.includes('badge') ||
+      lower.includes('localhost') ||
+      lower.includes('127.0.0.1') ||
+      lower.includes('linkedin.com') ||
+      lower.includes('youtube.com') ||
+      lower.includes('youtu.be') ||
+      /\.(png|jpe?g|gif|svg|webp|pdf)$/i.test(lower)
+    ) {
+      continue;
+    }
+    if (
+      lower.includes('vercel.app') ||
+      lower.includes('netlify.app') ||
+      lower.includes('itch.io') ||
+      lower.includes('github.io') ||
+      lower.includes('pages.dev') ||
+      lower.includes('herokuapp.com') ||
+      lower.includes('railway.app') ||
+      lower.includes('render.com')
+    ) {
+      return clean;
+    }
+  }
+  return null;
+}
+
+function isBadgeOrTrackerUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  return BADGE_URL_PATTERNS.some((pattern) => lower.includes(pattern));
+}
+
+function encodeRepoPathSegments(filePath: string): string {
+  return filePath
+    .split('/')
+    .filter(Boolean)
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+}
+
+function resolveRelativeRepoPath(rawPath: string, readmePath?: string): string {
+  const cleaned = rawPath.split('#')[0].split('?')[0].trim();
+  const baseDirParts =
+    readmePath && readmePath.includes('/')
+      ? readmePath.split('/').slice(0, -1).filter(Boolean)
+      : [];
+
+  const combinedParts = cleaned.startsWith('/')
+    ? cleaned.slice(1).split('/')
+    : [...baseDirParts, ...cleaned.split('/')];
+
+  const stack: string[] = [];
+  for (const part of combinedParts) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      stack.pop();
+    } else {
+      stack.push(part);
+    }
+  }
+
+  return stack.join('/');
+}
+
+function resolveReadmeImageUrl(rawSrc: string, context?: ReadmeImageContext): string | null {
+  let src = rawSrc.trim().replace(/^<|>$/g, '');
+  if (!src || src.startsWith('data:') || src.startsWith('#')) {
+    return null;
+  }
+
+  // Converte links github.com/{owner}/{repo}/blob/{branch}/{path} -> raw.githubusercontent.com
+  const ghBlobMatch = src.match(
+    /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^/]+)\/(.+)$/i
+  );
+  if (ghBlobMatch) {
+    const [, owner, repo, branch, rest] = ghBlobMatch;
+    const cleanRest = rest.replace(/\?raw=true$/i, '');
+    src = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${cleanRest}`;
+  }
+
+  // Converte links gitlab.com/{namespace}/-/blob/{branch}/{path} -> /-/raw/
+  const glBlobMatch = src.match(
+    /^https?:\/\/gitlab\.com\/(.+?)\/-\/blob\/([^/]+)\/(.+)$/i
+  );
+  if (glBlobMatch) {
+    const [, ns, branch, rest] = glBlobMatch;
+    src = `https://gitlab.com/${ns}/-/raw/${branch}/${rest}`;
+  }
+
+  if (/^https?:\/\//i.test(src)) {
+    const httpsUrl = src.replace(/^http:\/\//i, 'https://');
+    if (isBadgeOrTrackerUrl(httpsUrl)) return null;
+    return httpsUrl;
+  }
+
+  // Caminho relativo: precisa do contexto do repositório
+  if (!context) return null;
+
+  const resolvedPath = resolveRelativeRepoPath(src, context.readmePath);
+  if (!resolvedPath) return null;
+
+  const encodedPath = encodeRepoPathSegments(resolvedPath);
+  const encodedBranch = encodeURIComponent(context.branch);
+
+  const finalUrl =
+    context.platform === 'github'
+      ? `https://raw.githubusercontent.com/${context.namespacePath}/${encodedBranch}/${encodedPath}`
+      : `https://gitlab.com/${context.namespacePath}/-/raw/${encodedBranch}/${encodedPath}`;
+
+  if (isBadgeOrTrackerUrl(finalUrl)) return null;
+  return finalUrl;
+}
+
+function extractReadmeImages(
+  rawMarkdown: string,
+  repoName: string,
+  context?: ReadmeImageContext
+): RepoImageItem[] {
+  const withoutCodeBlocks = rawMarkdown.replace(/```[\s\S]*?```/g, '\n');
+  const results: RepoImageItem[] = [];
+  const seenUrls = new Set<string>();
+
+  const pushCandidate = (rawSrc: string, rawAlt: string) => {
+    if (results.length >= 8) return;
+    const resolved = resolveReadmeImageUrl(rawSrc, context);
+    if (!resolved || seenUrls.has(resolved)) return;
+    seenUrls.add(resolved);
+    results.push({
+      url: resolved,
+      alt: stripInlineMarkdown(rawAlt) || humanizeRepoName(repoName),
+    });
+  };
+
+  // 1. Imagens Markdown: ![alt](url "opcional")
+  const mdImgRegex = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g;
+  for (const match of withoutCodeBlocks.matchAll(mdImgRegex)) {
+    pushCandidate(match[2], match[1]);
+  }
+
+  // 2. Tags HTML: <img ... src="..." ...>
+  const htmlImgRegex = /<img\s+([^>]*?)>/gi;
+  for (const match of withoutCodeBlocks.matchAll(htmlImgRegex)) {
+    const attrs = match[1];
+    const srcMatch = attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+    if (!srcMatch) continue;
+
+    // Ignora ícones minúsculos explícitos (< 48px)
+    const widthMatch = attrs.match(/\bwidth\s*=\s*["']?(\d+)(?:px)?["']?/i);
+    const heightMatch = attrs.match(/\bheight\s*=\s*["']?(\d+)(?:px)?["']?/i);
+    if (
+      (widthMatch && Number(widthMatch[1]) < 48) ||
+      (heightMatch && Number(heightMatch[1]) < 48)
+    ) {
+      continue;
+    }
+
+    const altMatch = attrs.match(/\balt\s*=\s*["']([^"']*)["']/i);
+    pushCandidate(srcMatch[1], altMatch ? altMatch[1] : '');
+  }
+
+  return results;
+}
+
+export function parseReadmeContent(
+  rawMarkdown: string,
+  repoName: string,
+  imageContext?: ReadmeImageContext
+): ParsedReadmeResult {
+  if (!rawMarkdown || !rawMarkdown.trim()) {
+    return {
+      cleanTitle: humanizeRepoName(repoName),
+      summaryParagraphs: [],
+      features: [],
+      detectedDemoUrl: null,
+      images: [],
+    };
+  }
+
+  const detectedDemoUrl = detectDemoUrlFromMarkdown(rawMarkdown);
+  const images = extractReadmeImages(rawMarkdown, repoName, imageContext);
+
+  // Remove fenced code blocks before line-by-line parsing
+  const withoutCodeBlocks = rawMarkdown.replace(/```[\s\S]*?```/g, '\n');
+  const lines = withoutCodeBlocks.split(/\r?\n/);
+
+  let cleanTitle = '';
+  const summaryParagraphs: string[] = [];
+  const preferredFeatures: string[] = [];
+  const fallbackFeatures: string[] = [];
+
+  let currentHeading = '';
+  let paragraphBuffer: string[] = [];
+
+  const flushParagraph = () => {
+    if (paragraphBuffer.length === 0) return;
+    const joined = stripInlineMarkdown(paragraphBuffer.join(' '));
+    paragraphBuffer = [];
+
+    if (joined.length < 35) return;
+    if (BOILERPLATE_PATTERNS.some((rx) => rx.test(joined))) return;
+    if (/^[-=*_]{3,}$/.test(joined)) return;
+    if (summaryParagraphs.length < 2 && !IGNORE_SECTION_HINTS.test(currentHeading)) {
+      summaryParagraphs.push(joined);
+    }
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+
+    if (!trimmed) {
+      flushParagraph();
+      continue;
+    }
+
+    // Skip pure badge lines or HTML comments
+    if (
+      trimmed.startsWith('<!--') ||
+      trimmed.startsWith('[![') ||
+      /^!\[[^\]]*\]\([^)]*\)$/.test(trimmed) ||
+      /^<(p|div|a|img|br|hr|center|table|tr|td|th)[\s>]/i.test(trimmed)
+    ) {
+      continue;
+    }
+
+    // Headings
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      flushParagraph();
+      const level = headingMatch[1].length;
+      const headingText = stripInlineMarkdown(headingMatch[2]);
+      if (level === 1 && !cleanTitle && headingText) {
+        cleanTitle = headingText;
+      }
+      currentHeading = headingText;
+      continue;
+    }
+
+    // Bullet / numbered list items
+    const listMatch = trimmed.match(/^(?:[-*+•]|\d+[.)])\s+(.+)$/);
+    if (listMatch) {
+      flushParagraph();
+      const cleanItem = stripInlineMarkdown(listMatch[1]);
+      if (
+        cleanItem.length >= 12 &&
+        cleanItem.length <= 220 &&
+        !BOILERPLATE_PATTERNS.some((rx) => rx.test(cleanItem)) &&
+        !IGNORE_SECTION_HINTS.test(currentHeading)
+      ) {
+        if (FEATURE_SECTION_HINTS.test(currentHeading)) {
+          if (preferredFeatures.length < 6) preferredFeatures.push(cleanItem);
+        } else if (fallbackFeatures.length < 6) {
+          fallbackFeatures.push(cleanItem);
+        }
+      }
+      continue;
+    }
+
+    // Regular text line
+    paragraphBuffer.push(trimmed);
+  }
+
+  flushParagraph();
+
+  const features = preferredFeatures.length > 0 ? preferredFeatures : fallbackFeatures;
+
+  return {
+    cleanTitle: cleanTitle || humanizeRepoName(repoName),
+    summaryParagraphs,
+    features,
+    detectedDemoUrl,
+    images,
+  };
+}
