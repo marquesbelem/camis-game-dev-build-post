@@ -1,6 +1,4 @@
-<p align="left">
-  <img src="./public/brand/repopost-logo.svg" alt="RepoPost </dev>" height="48" />
-</p>
+![RepoPost </dev> — Do Repositório para o LinkedIn com SEO](./public/brand/repopost-banner.png)
 
 # RepoPost `</dev>` — Do Repositório para o LinkedIn com SEO
 
