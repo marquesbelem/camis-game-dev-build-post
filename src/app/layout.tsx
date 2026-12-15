@@ -4,6 +4,7 @@ import './globals.css';
 import { AppPreferencesProvider } from '@/contexts/AppPreferencesContext';
 import { ProgressionProvider } from '@/contexts/ProgressionContext';
 import { VisualProgressionLayer } from '@/components/gamification/VisualProgressionLayer';
+import { Analytics } from "@vercel/analytics/next"
 
 const raleway = localFont({
   src: '../assets/fonts/Raleway-VariableFont_wght.ttf',
@@ -42,6 +43,7 @@ export default function RootLayout({
             {children}
           </ProgressionProvider>
         </AppPreferencesProvider>
+        <Analytics />
       </body>
     </html>
   );
