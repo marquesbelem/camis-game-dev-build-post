@@ -1,5 +1,10 @@
 import type { ParsedRepoUrl, RepoAnalysis, RepoCommitSummary } from '@/types/repo';
-import { parseReadmeContent } from './readme-parser';
+import { analyzeRepoVoice } from '@/lib/post-generator/voice-profiler';
+import {
+  extractManifestDescription,
+  parseReadmeContent,
+  selectSupplementaryDocPaths,
+} from './readme-parser';
 import { detectStackAndEngine } from './stack-detector';
 
 const USER_AGENT = 'camis-game-dev-build-post/1.0';
@@ -140,6 +145,22 @@ async function extractGitHubViaFallback(parsed: ParsedRepoUrl): Promise<RepoAnal
     branch: readmeRes.branchUsed,
     readmePath: readmeRes.pathUsed,
   });
+  const manifestDescription = extractManifestDescription({
+    packageJsonRaw: packageJsonRes.content,
+    pyprojectRaw: pyprojectRes.content,
+    cargoTomlRaw: cargoRes.content,
+  });
+  const finalDescription = htmlMeta.description ?? manifestDescription;
+  const sourceDocuments: string[] = [];
+  if (readmeRes.pathUsed && readmeText.trim()) sourceDocuments.push(readmeRes.pathUsed);
+
+  const voiceProfile = analyzeRepoVoice({
+    proseSamples: parsedReadme.proseSample ? [parsedReadme.proseSample] : [],
+    sectionHeadings: parsedReadme.sectionHeadings,
+    hasDocs: Boolean(readmeText.trim()),
+    description: finalDescription,
+  });
+
   const stackInfo = detectStackAndEngine({
     languages: [],
     treePaths: [],
@@ -163,7 +184,7 @@ async function extractGitHubViaFallback(parsed: ParsedRepoUrl): Promise<RepoAnal
     fullName: parsed.namespacePath,
     url: parsed.canonicalUrl,
     defaultBranch: readmeRes.branchUsed,
-    description: htmlMeta.description,
+    description: finalDescription,
     cleanTitle: parsedReadme.cleanTitle,
     summaryParagraphs: parsedReadme.summaryParagraphs,
     features: parsedReadme.features,
@@ -183,6 +204,9 @@ async function extractGitHubViaFallback(parsed: ParsedRepoUrl): Promise<RepoAnal
     readmeImages: parsedReadme.images,
     fetchedViaFallback: true,
     updatedAt: null,
+    sectionHeadings: parsedReadme.sectionHeadings,
+    sourceDocuments,
+    voiceProfile,
   };
 }
 
@@ -308,6 +332,8 @@ export async function extractGitHubRepository(parsed: ParsedRepoUrl): Promise<Re
       ? treePaths.filter((p) => /^readme(\.[a-z0-9-]+)?\.(md|txt)$/i.test(p)).slice(0, 3)
       : ['README.md', 'readme.md', 'README.pt-BR.md'];
 
+  const supplementaryPaths = selectSupplementaryDocPaths(treePaths, readmeCandidates[0]);
+
   const [
     readmeRes,
     packageJsonRes,
@@ -319,6 +345,7 @@ export async function extractGitHubRepository(parsed: ParsedRepoUrl): Promise<Re
     unityManifestRes,
     godotRes,
     robloxRes,
+    ...suppDocsRes
   ] = await Promise.all([
     fetchFirstRawFile(parsed.owner, parsed.repo, [defaultBranch], readmeCandidates.length ? readmeCandidates : ['README.md']),
     fetchFirstRawFile(parsed.owner, parsed.repo, [defaultBranch], findPathInTree(['package.json'])),
@@ -330,6 +357,9 @@ export async function extractGitHubRepository(parsed: ParsedRepoUrl): Promise<Re
     fetchFirstRawFile(parsed.owner, parsed.repo, [defaultBranch], findPathInTree(['Packages/manifest.json'])),
     fetchFirstRawFile(parsed.owner, parsed.repo, [defaultBranch], findPathInTree(['project.godot'])),
     fetchFirstRawFile(parsed.owner, parsed.repo, [defaultBranch], findPathInTree(['default.project.json'])),
+    ...supplementaryPaths.map((docPath) =>
+      fetchFirstRawFile(parsed.owner, parsed.repo, [defaultBranch], [docPath])
+    ),
   ]);
 
   const readmeText = readmeRes.content ?? '';
@@ -339,6 +369,47 @@ export async function extractGitHubRepository(parsed: ParsedRepoUrl): Promise<Re
     branch: defaultBranch,
     readmePath: readmeRes.pathUsed,
   });
+
+  const mergedSummaries = [...parsedReadme.summaryParagraphs];
+  const mergedFeatures = [...parsedReadme.features];
+  const mergedHeadings = [...parsedReadme.sectionHeadings];
+  const proseSamples: string[] = [];
+  if (parsedReadme.proseSample) proseSamples.push(parsedReadme.proseSample);
+
+  const sourceDocuments: string[] = [];
+  if (readmeRes.pathUsed && readmeText.trim()) {
+    sourceDocuments.push(readmeRes.pathUsed);
+  }
+
+  for (const suppRes of suppDocsRes) {
+    if (!suppRes.content || !suppRes.content.trim()) continue;
+    if (suppRes.pathUsed && suppRes.pathUsed !== readmeRes.pathUsed) {
+      sourceDocuments.push(suppRes.pathUsed);
+    }
+    const parsedSupp = parseReadmeContent(suppRes.content, repoData.name || parsed.repo, {
+      platform: 'github',
+      namespacePath: parsed.namespacePath,
+      branch: defaultBranch,
+      readmePath: suppRes.pathUsed,
+    });
+    if (parsedSupp.proseSample) proseSamples.push(parsedSupp.proseSample);
+    for (const p of parsedSupp.summaryParagraphs) {
+      if (mergedSummaries.length < 4 && !mergedSummaries.includes(p)) {
+        mergedSummaries.push(p);
+      }
+    }
+    for (const f of parsedSupp.features) {
+      if (mergedFeatures.length < 6 && !mergedFeatures.includes(f)) {
+        mergedFeatures.push(f);
+      }
+    }
+    for (const h of parsedSupp.sectionHeadings) {
+      if (mergedHeadings.length < 8 && !mergedHeadings.includes(h)) {
+        mergedHeadings.push(h);
+      }
+    }
+  }
+
   const topics = (repoData.topics ?? []).map((t) => t.toLowerCase());
 
   const stackInfo = detectStackAndEngine({
@@ -365,6 +436,21 @@ export async function extractGitHubRepository(parsed: ParsedRepoUrl): Promise<Re
   const spdx = repoData.license?.spdx_id;
   const license = spdx && spdx !== 'NOASSERTION' ? spdx : repoData.license?.name ?? null;
 
+  const manifestDescription = extractManifestDescription({
+    packageJsonRaw: packageJsonRes.content,
+    pyprojectRaw: pyprojectRes.content,
+    cargoTomlRaw: cargoRes.content,
+  });
+  const finalDescription = repoData.description?.trim() || manifestDescription;
+
+  const voiceProfile = analyzeRepoVoice({
+    proseSamples,
+    sectionHeadings: mergedHeadings,
+    hasDocs: sourceDocuments.length > 0,
+    description: finalDescription,
+    commits: recentCommits.map((c) => c.message),
+  });
+
   return {
     platform: 'github',
     owner: parsed.owner,
@@ -372,10 +458,10 @@ export async function extractGitHubRepository(parsed: ParsedRepoUrl): Promise<Re
     fullName: repoData.full_name || parsed.namespacePath,
     url: repoData.html_url || parsed.canonicalUrl,
     defaultBranch,
-    description: repoData.description?.trim() || null,
+    description: finalDescription,
     cleanTitle: parsedReadme.cleanTitle,
-    summaryParagraphs: parsedReadme.summaryParagraphs,
-    features: parsedReadme.features,
+    summaryParagraphs: mergedSummaries,
+    features: mergedFeatures,
     techStack: stackInfo.techStack,
     languages,
     gameEngine: stackInfo.gameEngine,
@@ -392,5 +478,8 @@ export async function extractGitHubRepository(parsed: ParsedRepoUrl): Promise<Re
     readmeImages: parsedReadme.images,
     fetchedViaFallback: false,
     updatedAt: repoData.updated_at ?? null,
+    sectionHeadings: mergedHeadings,
+    sourceDocuments,
+    voiceProfile,
   };
 }

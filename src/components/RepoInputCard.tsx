@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { History, Link2, Loader2, Sparkles } from 'lucide-react';
+import { CardCrest } from '@/components/gamification/CardCrest';
 import { useAppPreferences } from '@/contexts/AppPreferencesContext';
 import type { RecentRepoItem } from '@/hooks/useRecentRepos';
 
@@ -32,8 +33,9 @@ export function RepoInputCard({
   };
 
   return (
-    <section className="rounded-3xl border border-orange-200/90 bg-white p-5 shadow-md shadow-orange-500/5 sm:p-7 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
-      <form onSubmit={handleFormSubmit} className="space-y-4">
+    <section className="camis-surface-card relative overflow-hidden rounded-3xl p-5 sm:p-7">
+      <CardCrest />
+      <form onSubmit={handleFormSubmit} className="relative z-10 space-y-4">
         <label
           htmlFor="repo-url-input"
           className="block text-sm font-bold text-slate-800 dark:text-slate-100"
@@ -58,7 +60,11 @@ export function RepoInputCard({
           <button
             type="submit"
             disabled={isLoading}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-orange-600 to-orange-500 px-6 py-3.5 text-sm font-bold text-white shadow-md shadow-orange-600/25 transition hover:from-orange-700 hover:to-orange-600 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-bold shadow-md transition disabled:cursor-not-allowed disabled:opacity-70"
+            style={{
+              backgroundColor: 'var(--accent)',
+              color: 'var(--accent-fg)',
+            }}
           >
             {isLoading ? (
               <>

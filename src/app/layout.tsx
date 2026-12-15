@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
 import { AppPreferencesProvider } from '@/contexts/AppPreferencesContext';
+import { ProgressionProvider } from '@/contexts/ProgressionContext';
+import { VisualProgressionLayer } from '@/components/gamification/VisualProgressionLayer';
 
 const raleway = localFont({
   src: '../assets/fonts/Raleway-VariableFont_wght.ttf',
@@ -34,7 +36,12 @@ export default function RootLayout({
       className={`${raleway.variable} ${bungee.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <AppPreferencesProvider>{children}</AppPreferencesProvider>
+        <AppPreferencesProvider>
+          <ProgressionProvider>
+            <VisualProgressionLayer />
+            {children}
+          </ProgressionProvider>
+        </AppPreferencesProvider>
       </body>
     </html>
   );

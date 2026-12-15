@@ -11,6 +11,8 @@ export interface ParsedReadmeResult {
   cleanTitle: string;
   summaryParagraphs: string[];
   features: string[];
+  sectionHeadings: string[];
+  proseSample: string;
   detectedDemoUrl: string | null;
   images: RepoImageItem[];
 }
@@ -261,6 +263,8 @@ export function parseReadmeContent(
       cleanTitle: humanizeRepoName(repoName),
       summaryParagraphs: [],
       features: [],
+      sectionHeadings: [],
+      proseSample: '',
       detectedDemoUrl: null,
       images: [],
     };
@@ -277,6 +281,17 @@ export function parseReadmeContent(
   const summaryParagraphs: string[] = [];
   const preferredFeatures: string[] = [];
   const fallbackFeatures: string[] = [];
+  const sectionHeadings: string[] = [];
+  const proseChunks: string[] = [];
+  let proseLength = 0;
+
+  const pushProse = (text: string) => {
+    if (!text || proseLength >= 4000) return;
+    const remaining = 4000 - proseLength;
+    const snippet = text.length > remaining ? text.slice(0, remaining) : text;
+    proseChunks.push(snippet);
+    proseLength += snippet.length + 1;
+  };
 
   let currentHeading = '';
   let paragraphBuffer: string[] = [];
@@ -289,8 +304,11 @@ export function parseReadmeContent(
     if (joined.length < 35) return;
     if (BOILERPLATE_PATTERNS.some((rx) => rx.test(joined))) return;
     if (/^[-=*_]{3,}$/.test(joined)) return;
-    if (summaryParagraphs.length < 2 && !IGNORE_SECTION_HINTS.test(currentHeading)) {
-      summaryParagraphs.push(joined);
+    if (!IGNORE_SECTION_HINTS.test(currentHeading)) {
+      pushProse(joined);
+      if (summaryParagraphs.length < 4) {
+        summaryParagraphs.push(joined);
+      }
     }
   };
 
@@ -320,6 +338,17 @@ export function parseReadmeContent(
       const headingText = stripInlineMarkdown(headingMatch[2]);
       if (level === 1 && !cleanTitle && headingText) {
         cleanTitle = headingText;
+      } else if (
+        level >= 2 &&
+        headingText &&
+        headingText.length <= 80 &&
+        !IGNORE_SECTION_HINTS.test(headingText) &&
+        !BOILERPLATE_PATTERNS.some((rx) => rx.test(headingText)) &&
+        sectionHeadings.length < 8 &&
+        !sectionHeadings.includes(headingText)
+      ) {
+        sectionHeadings.push(headingText);
+        pushProse(headingText);
       }
       currentHeading = headingText;
       continue;
@@ -336,6 +365,7 @@ export function parseReadmeContent(
         !BOILERPLATE_PATTERNS.some((rx) => rx.test(cleanItem)) &&
         !IGNORE_SECTION_HINTS.test(currentHeading)
       ) {
+        pushProse(cleanItem);
         if (FEATURE_SECTION_HINTS.test(currentHeading)) {
           if (preferredFeatures.length < 6) preferredFeatures.push(cleanItem);
         } else if (fallbackFeatures.length < 6) {
@@ -357,7 +387,74 @@ export function parseReadmeContent(
     cleanTitle: cleanTitle || humanizeRepoName(repoName),
     summaryParagraphs,
     features,
+    sectionHeadings,
+    proseSample: proseChunks.join('\n').trim(),
     detectedDemoUrl,
     images,
   };
+}
+
+export function extractManifestDescription(inputs: {
+  packageJsonRaw?: string | null;
+  pyprojectRaw?: string | null;
+  cargoTomlRaw?: string | null;
+}): string | null {
+  if (inputs.packageJsonRaw) {
+    try {
+      const pkg = JSON.parse(inputs.packageJsonRaw) as { description?: unknown };
+      if (typeof pkg.description === 'string' && pkg.description.trim().length >= 8) {
+        return pkg.description.trim();
+      }
+    } catch {
+      // ignore invalid JSON
+    }
+  }
+
+  for (const tomlRaw of [inputs.pyprojectRaw, inputs.cargoTomlRaw]) {
+    if (!tomlRaw) continue;
+    const match = tomlRaw.match(/^\s*description\s*=\s*["']([^"'\n]+)["']/m);
+    if (match && match[1].trim().length >= 8) {
+      return match[1].trim();
+    }
+  }
+
+  return null;
+}
+
+const EXCLUDED_DOC_PATH_REGEX =
+  /(?:^|\/)(node_modules|\.github|vendor|dist|build|out|\.next)\/|^(?:LICENSE|COPYING|CODE_OF_CONDUCT|SECURITY|SUPPORT|FUNDING)/i;
+
+const SUPPLEMENTARY_DOC_PRIORITY: RegExp[] = [
+  /^readme\.[a-z0-9-]+\.(md|txt)$/i,
+  /^(architecture|overview|design|specs?|roadmap)\.(md|txt)$/i,
+  /^docs\/[^/]+\.(md|txt)$/i,
+  /^(contributing|changelog)\.(md|txt)$/i,
+];
+
+export function selectSupplementaryDocPaths(
+  treePaths: string[],
+  primaryReadmePath?: string
+): string[] {
+  const primaryLower = (primaryReadmePath ?? '').toLowerCase();
+  const candidates = treePaths.filter((rawPath) => {
+    const lower = rawPath.toLowerCase();
+    if (!lower.endsWith('.md') && !lower.endsWith('.txt')) return false;
+    if (lower === primaryLower) return false;
+    const fileName = lower.split('/').pop() ?? lower;
+    if (EXCLUDED_DOC_PATH_REGEX.test(lower) || EXCLUDED_DOC_PATH_REGEX.test(fileName)) {
+      return false;
+    }
+    return SUPPLEMENTARY_DOC_PRIORITY.some((rx) => rx.test(lower));
+  });
+
+  candidates.sort((a, b) => {
+    const aLower = a.toLowerCase();
+    const bLower = b.toLowerCase();
+    const aPrio = SUPPLEMENTARY_DOC_PRIORITY.findIndex((rx) => rx.test(aLower));
+    const bPrio = SUPPLEMENTARY_DOC_PRIORITY.findIndex((rx) => rx.test(bLower));
+    if (aPrio !== bPrio) return aPrio - bPrio;
+    return a.length - b.length;
+  });
+
+  return candidates.slice(0, 2);
 }

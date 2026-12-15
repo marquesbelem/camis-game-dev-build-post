@@ -1,6 +1,11 @@
 import type { ParsedRepoUrl, RepoAnalysis, RepoCommitSummary } from '@/types/repo';
+import { analyzeRepoVoice } from '@/lib/post-generator/voice-profiler';
 import { RepoExtractionError } from './github-provider';
-import { parseReadmeContent } from './readme-parser';
+import {
+  extractManifestDescription,
+  parseReadmeContent,
+  selectSupplementaryDocPaths,
+} from './readme-parser';
 import { detectStackAndEngine } from './stack-detector';
 
 const USER_AGENT = 'camis-game-dev-build-post/1.0';
@@ -119,6 +124,7 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
 
   const readmeCandidates = treePaths.filter((p) => /^readme(\.[a-z0-9-]+)?\.(md|txt)$/i.test(p));
   const readmeTarget = readmeCandidates[0] ?? 'README.md';
+  const supplementaryPaths = selectSupplementaryDocPaths(treePaths, readmeTarget);
 
   const [
     readmeText,
@@ -131,6 +137,7 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
     unityManifestRaw,
     godotProjectRaw,
     robloxProjectRaw,
+    ...suppDocsTexts
   ] = await Promise.all([
     fetchGitLabRaw(encodedPath, defaultBranch, readmeTarget),
     treePaths.includes('package.json') ? fetchGitLabRaw(encodedPath, defaultBranch, 'package.json') : Promise.resolve(null),
@@ -148,6 +155,7 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
     treePaths.includes('default.project.json')
       ? fetchGitLabRaw(encodedPath, defaultBranch, 'default.project.json')
       : Promise.resolve(null),
+    ...supplementaryPaths.map((docPath) => fetchGitLabRaw(encodedPath, defaultBranch, docPath)),
   ]);
 
   const parsedReadme = parseReadmeContent(readmeText ?? '', project.name || parsed.repo, {
@@ -156,6 +164,48 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
     branch: defaultBranch,
     readmePath: readmeTarget,
   });
+
+  const mergedSummaries = [...parsedReadme.summaryParagraphs];
+  const mergedFeatures = [...parsedReadme.features];
+  const mergedHeadings = [...parsedReadme.sectionHeadings];
+  const proseSamples: string[] = [];
+  if (parsedReadme.proseSample) proseSamples.push(parsedReadme.proseSample);
+
+  const sourceDocuments: string[] = [];
+  if (readmeText && readmeText.trim()) {
+    sourceDocuments.push(readmeTarget);
+  }
+
+  suppDocsTexts.forEach((docContent, idx) => {
+    if (!docContent || !docContent.trim()) return;
+    const docPath = supplementaryPaths[idx];
+    if (docPath && docPath !== readmeTarget) {
+      sourceDocuments.push(docPath);
+    }
+    const parsedSupp = parseReadmeContent(docContent, project.name || parsed.repo, {
+      platform: 'gitlab',
+      namespacePath: parsed.namespacePath,
+      branch: defaultBranch,
+      readmePath: docPath,
+    });
+    if (parsedSupp.proseSample) proseSamples.push(parsedSupp.proseSample);
+    for (const p of parsedSupp.summaryParagraphs) {
+      if (mergedSummaries.length < 4 && !mergedSummaries.includes(p)) {
+        mergedSummaries.push(p);
+      }
+    }
+    for (const f of parsedSupp.features) {
+      if (mergedFeatures.length < 6 && !mergedFeatures.includes(f)) {
+        mergedFeatures.push(f);
+      }
+    }
+    for (const h of parsedSupp.sectionHeadings) {
+      if (mergedHeadings.length < 8 && !mergedHeadings.includes(h)) {
+        mergedHeadings.push(h);
+      }
+    }
+  });
+
   const topics = (project.topics ?? project.tag_list ?? []).map((t) => t.toLowerCase());
 
   const stackInfo = detectStackAndEngine({
@@ -174,6 +224,21 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
     robloxProjectRaw,
   });
 
+  const manifestDescription = extractManifestDescription({
+    packageJsonRaw,
+    pyprojectRaw,
+    cargoTomlRaw,
+  });
+  const finalDescription = project.description?.trim() || manifestDescription;
+
+  const voiceProfile = analyzeRepoVoice({
+    proseSamples,
+    sectionHeadings: mergedHeadings,
+    hasDocs: sourceDocuments.length > 0,
+    description: finalDescription,
+    commits: recentCommits.map((c) => c.message),
+  });
+
   return {
     platform: 'gitlab',
     owner: parsed.owner,
@@ -181,10 +246,10 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
     fullName: project.path_with_namespace || parsed.namespacePath,
     url: project.web_url || parsed.canonicalUrl,
     defaultBranch,
-    description: project.description?.trim() || null,
+    description: finalDescription,
     cleanTitle: parsedReadme.cleanTitle,
-    summaryParagraphs: parsedReadme.summaryParagraphs,
-    features: parsedReadme.features,
+    summaryParagraphs: mergedSummaries,
+    features: mergedFeatures,
     techStack: stackInfo.techStack,
     languages,
     gameEngine: stackInfo.gameEngine,
@@ -201,5 +266,8 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
     readmeImages: parsedReadme.images,
     fetchedViaFallback: false,
     updatedAt: project.last_activity_at ?? null,
+    sectionHeadings: mergedHeadings,
+    sourceDocuments,
+    voiceProfile,
   };
 }

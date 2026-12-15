@@ -4,9 +4,14 @@ import { buildPostsFromAnalysis } from '@/lib/post-generator/generator';
 import type { Locale, PostAngle } from '@/types/repo';
 
 export async function POST(request: Request) {
-  let body: { url?: unknown; locale?: unknown; angle?: unknown };
+  let body: { url?: unknown; locale?: unknown; angle?: unknown; respectRepoLocale?: unknown };
   try {
-    body = (await request.json()) as { url?: unknown; locale?: unknown; angle?: unknown };
+    body = (await request.json()) as {
+      url?: unknown;
+      locale?: unknown;
+      angle?: unknown;
+      respectRepoLocale?: unknown;
+    };
   } catch {
     return NextResponse.json({ errorCode: 'INVALID_JSON' }, { status: 400 });
   }
@@ -19,10 +24,11 @@ export async function POST(request: Request) {
   const locale: Locale = body.locale === 'en' ? 'en' : 'pt';
   const angle: PostAngle =
     body.angle === 'devlog' || body.angle === 'technical' ? body.angle : 'showcase';
+  const respectRepoLocale = body.respectRepoLocale !== false;
 
   try {
     const analysis = await extractPublicRepository(rawUrl);
-    const initialPosts = buildPostsFromAnalysis(analysis, locale, angle);
+    const initialPosts = buildPostsFromAnalysis(analysis, locale, angle, { respectRepoLocale });
     return NextResponse.json({ analysis, initialPosts }, { status: 200 });
   } catch (err) {
     if (err instanceof RepoExtractionError) {
