@@ -51,7 +51,9 @@ export function ConsentAnalytics() {
           style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 50, maxWidth: '20rem' }}
           className="rounded-lg border border-black/20 bg-white p-4 text-sm text-black shadow-lg"
         >
-          <p>Usamos cookies de analytics apenas com o seu consentimento (LGPD).</p>
+          <p>Usamos cookies de analytics apenas com o seu consentimento (LGPD).{' '}
+            <a href="/privacidade" className="font-bold underline">Saiba mais</a>.
+          </p>
           <div className="mt-3 flex gap-2">
             <button type="button" className="rounded bg-black px-3 py-1 text-white" onClick={() => choose('granted')}>
               Aceitar
