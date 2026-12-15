@@ -116,34 +116,44 @@ export function PostResultsSection({
       </div>
 
       {/* 2 Opções: Curto e Elaborado */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <LinkedInPostCard
-          post={posts.short}
-          repoName={repoName}
-          readmeImages={readmeImages}
-          editedText={editedShort}
-          onEditChange={(text) => setShortEdit({ base: posts.short.content, text })}
-          onResetEdit={() => setShortEdit(null)}
-          onCopy={() => void handleCopy('short')}
-          onImageCopied={onImageCopied}
-          onImageCopyError={onImageCopyError}
-          isCopied={copiedVariant === 'short'}
-          shortcutLabel="Alt+1"
-        />
+      <div className="camis-vt-results grid gap-5 lg:grid-cols-2">
+        <div
+          className="camis-enter-stagger"
+          style={{ '--stagger-index': 0 } as React.CSSProperties}
+        >
+          <LinkedInPostCard
+            post={posts.short}
+            repoName={repoName}
+            readmeImages={readmeImages}
+            editedText={editedShort}
+            onEditChange={(text) => setShortEdit({ base: posts.short.content, text })}
+            onResetEdit={() => setShortEdit(null)}
+            onCopy={() => void handleCopy('short')}
+            onImageCopied={onImageCopied}
+            onImageCopyError={onImageCopyError}
+            isCopied={copiedVariant === 'short'}
+            shortcutLabel="Alt+1"
+          />
+        </div>
 
-        <LinkedInPostCard
-          post={posts.elaborated}
-          repoName={repoName}
-          readmeImages={readmeImages}
-          editedText={editedElaborated}
-          onEditChange={(text) => setElaboratedEdit({ base: posts.elaborated.content, text })}
-          onResetEdit={() => setElaboratedEdit(null)}
-          onCopy={() => void handleCopy('elaborated')}
-          onImageCopied={onImageCopied}
-          onImageCopyError={onImageCopyError}
-          isCopied={copiedVariant === 'elaborated'}
-          shortcutLabel="Alt+2"
-        />
+        <div
+          className="camis-enter-stagger"
+          style={{ '--stagger-index': 1 } as React.CSSProperties}
+        >
+          <LinkedInPostCard
+            post={posts.elaborated}
+            repoName={repoName}
+            readmeImages={readmeImages}
+            editedText={editedElaborated}
+            onEditChange={(text) => setElaboratedEdit({ base: posts.elaborated.content, text })}
+            onResetEdit={() => setElaboratedEdit(null)}
+            onCopy={() => void handleCopy('elaborated')}
+            onImageCopied={onImageCopied}
+            onImageCopyError={onImageCopyError}
+            isCopied={copiedVariant === 'elaborated'}
+            shortcutLabel="Alt+2"
+          />
+        </div>
       </div>
     </section>
   );

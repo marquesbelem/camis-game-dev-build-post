@@ -50,6 +50,63 @@
   --touch-scale-btn: 0.96;
   --touch-scale-card: 0.984;
   --touch-target-min: 44px;
+
+  /* Camis Motion Tokens (Balanced · Scratch-Orange Gentle Default) */
+  --motion-instant: 90ms;
+  --motion-fast: 160ms;
+  --motion-base: 240ms;
+  --motion-slow: 380ms;
+  --motion-ceremony: 560ms;
+  --motion-stagger-step: 42ms;
+  --motion-stagger-cap: 260ms;
+  --motion-distance: 12px;
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-spring-duration: 460ms;
+  --motion-spring-brand: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --motion-spring-snappy: linear(0, 0.367 8%, 0.684 17%, 0.888 26%, 0.985 35%, 1.012 45%, 1.008 58%, 1.002 75%, 1);
+    --motion-spring-bouncy: linear(0, 0.418 8%, 0.805 17%, 1.028 26%, 1.076 34%, 1.038 45%, 0.994 58%, 0.996 72%, 1.001 86%, 1);
+    --motion-spring-gentle: linear(0, 0.285 8%, 0.596 18%, 0.842 28%, 0.982 38%, 1.031 49%, 1.021 62%, 1.005 78%, 1);
+    --motion-spring-brand: var(--motion-spring-gentle);
+  }
+
+  html[data-palette="neon-blue"] {
+    --motion-spring-brand: var(--motion-spring-snappy);
+    --motion-spring-duration: 380ms;
+  }
+
+  html[data-palette="crimson-rose"] {
+    --motion-spring-brand: var(--motion-spring-bouncy);
+    --motion-spring-duration: 480ms;
+  }
+}
+
+html[data-motion-profile="subtle"] {
+  --motion-distance: 6px;
+  --motion-stagger-step: 26ms;
+  --motion-spring-brand: var(--motion-spring-snappy, var(--motion-ease-out));
+  --motion-spring-duration: 300ms;
+}
+
+html[data-motion-profile="expressive"] {
+  --motion-distance: 18px;
+  --motion-stagger-step: 50ms;
+  --motion-stagger-cap: 280ms;
+}
+
+html[data-motion-profile="none"] {
+  --motion-instant: 0ms;
+  --motion-fast: 0ms;
+  --motion-base: 0ms;
+  --motion-slow: 0ms;
+  --motion-ceremony: 0ms;
+  --motion-stagger-step: 0ms;
+  --motion-stagger-cap: 0ms;
+  --motion-distance: 0px;
+  --motion-spring-duration: 0ms;
 }
 
 .dark {
@@ -109,10 +166,10 @@ body {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   transition:
-    transform var(--touch-release-duration) cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow var(--touch-release-duration) ease,
-    border-color var(--touch-release-duration) ease,
-    background-color var(--touch-release-duration) ease;
+    transform var(--touch-release-duration) var(--motion-spring-brand),
+    box-shadow var(--motion-fast) var(--motion-ease-out),
+    border-color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease;
 }
 
 :where(button, [role="button"], .camis-touch) {
@@ -221,6 +278,10 @@ html[data-fx-scope="global-milestone"]:is([data-tier="2"], [data-tier="3"], [dat
   background-color: var(--camis-card-bg);
   border: 1.5px solid var(--border-soft);
   box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.08);
+  transition:
+    transform var(--motion-base) var(--motion-spring-brand),
+    box-shadow var(--motion-base) var(--motion-ease-out),
+    border-color var(--motion-fast) ease;
 }
 
 .camis-surface-card--tinted {
@@ -374,37 +435,38 @@ html[data-cursor-fx="false"] .camis-hero-card::after {
 
 /* HUD Pulse & Floating XP Animations */
 .camis-hud-pulse {
-  animation: camisHudPulse 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: camisHudPulse var(--motion-ceremony) var(--motion-spring-brand);
 }
 
 @keyframes camisHudPulse {
   0% {
-    transform: scale(1);
+    transform: scale3d(1, 1, 1);
   }
   45% {
-    transform: scale(1.07);
+    transform: scale3d(1.07, 1.07, 1);
   }
   100% {
-    transform: scale(1);
+    transform: scale3d(1, 1, 1);
   }
 }
 
 .camis-float-xp {
-  animation: camisFloatUp 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+  animation: camisFloatUp 1.05s var(--motion-ease-out) forwards;
 }
 
 @keyframes camisFloatUp {
   0% {
     opacity: 0;
-    transform: translateY(8px) scale(0.9);
+    transform: translate3d(0, 8px, 0) scale(0.9);
   }
   20% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translateY(-42px) scale(0.96);
+    transform: translate3d(0, -42px, 0) scale(0.96);
   }
 }
 
@@ -414,6 +476,19 @@ html[data-cursor-fx="false"] .camis-hero-card::after {
 
 .camis-aura-spin-fast {
   animation: camisAuraSpin 5.5s linear infinite;
+}
+
+.camis-topbar-avatar {
+  overflow: clip;
+}
+
+.camis-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.camis-no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @keyframes camisAuraSpin {
@@ -426,15 +501,170 @@ html[data-cursor-fx="false"] .camis-hero-card::after {
 }
 
 /* ============================================================================
+   Official Motion Choreography, @starting-style Modals & GPU Bars (0 KB JS)
+   ============================================================================ */
+.camis-enter-stagger {
+  animation: camisStaggerIn var(--motion-slow) var(--motion-spring-brand) both;
+  animation-delay: min(
+    calc(var(--stagger-index, 0) * var(--motion-stagger-step)),
+    var(--motion-stagger-cap)
+  );
+}
+
+@keyframes camisStaggerIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--motion-distance), 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.camis-modal-backdrop {
+  opacity: 1;
+  transition: opacity var(--motion-base) var(--motion-ease-out);
+}
+
+@starting-style {
+  .camis-modal-backdrop {
+    opacity: 0;
+  }
+}
+
+.camis-modal-backdrop.is-closing {
+  opacity: 0;
+  transition-duration: var(--motion-fast);
+}
+
+.camis-modal-panel {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    transform var(--motion-spring-duration) var(--motion-spring-brand),
+    opacity var(--motion-base) var(--motion-ease-out);
+}
+
+@starting-style {
+  .camis-modal-panel {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+}
+
+.camis-modal-panel--ceremony {
+  transition:
+    transform var(--motion-ceremony) var(--motion-spring-brand),
+    opacity var(--motion-base) var(--motion-ease-out);
+}
+
+.camis-modal-panel.is-closing {
+  opacity: 0;
+  transform: translate3d(0, 4px, 0) scale(0.97);
+  transition:
+    transform var(--motion-fast) var(--motion-ease-out),
+    opacity var(--motion-fast) var(--motion-ease-out);
+}
+
+.camis-toast-item {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    transform var(--motion-base) var(--motion-spring-brand),
+    opacity var(--motion-fast) var(--motion-ease-out);
+}
+
+@starting-style {
+  .camis-toast-item {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+}
+
+.camis-gpu-bar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 9999px;
+  transition: transform var(--motion-spring-duration) var(--motion-spring-brand);
+}
+
+/* View Transitions API Choreography */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--motion-base);
+  animation-timing-function: var(--motion-ease-out);
+}
+
+.camis-vt-results {
+  view-transition-name: camis-post-results;
+}
+
+.camis-vt-hub-panel {
+  view-transition-name: camis-hub-panel;
+}
+
+::view-transition-old(camis-post-results),
+::view-transition-old(camis-hub-panel) {
+  animation-duration: var(--motion-fast);
+  animation-timing-function: var(--motion-ease-out);
+}
+
+::view-transition-new(camis-post-results),
+::view-transition-new(camis-hub-panel) {
+  animation-duration: var(--motion-base);
+  animation-timing-function: var(--motion-spring-brand);
+}
+
+/* Automatic Pause on Hidden Tab & Offscreen Elements (60/120 FPS Budget) */
+html.is-tab-hidden *,
+html.is-tab-hidden *::before,
+html.is-tab-hidden *::after,
+.is-offscreen-paused,
+.is-offscreen-paused *,
+.is-offscreen-paused::before,
+.is-offscreen-paused::after {
+  animation-play-state: paused !important;
+}
+
+/* ============================================================================
    Static High-Contrast Fallback under prefers-reduced-motion: reduce
    ============================================================================ */
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-distance: 0px;
+    --motion-stagger-step: 0ms;
+    --motion-stagger-cap: 0ms;
+  }
+
   .tier-foil-title,
   .camis-hud-pulse,
   .camis-float-xp,
   .camis-aura-spin,
-  .camis-aura-spin-fast {
+  .camis-aura-spin-fast,
+  .camis-enter-stagger {
     animation: none !important;
+  }
+
+  .camis-modal-backdrop,
+  .camis-modal-panel,
+  .camis-modal-panel--ceremony,
+  .camis-toast-item,
+  .camis-gpu-bar-fill,
+  .camis-surface-card,
+  .camis-hero-card {
+    transition: none !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  html:not([data-cursor-fx="false"]) .camis-surface-card:hover,
+  html:not([data-cursor-fx="false"]) .camis-hero-card:hover {
+    transform: none !important;
   }
 
   .cursor-pet,

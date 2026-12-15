@@ -16,7 +16,7 @@ export function ToastContainer({ toasts }: { toasts: ToastMessage[] }) {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className="pointer-events-auto flex items-center gap-2 rounded-full border border-orange-300 bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-xl dark:border-orange-500/50 dark:bg-orange-600"
+          className="camis-toast-item pointer-events-auto flex items-center gap-2 rounded-full border border-orange-300 bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-xl dark:border-orange-500/50 dark:bg-orange-600"
         >
           <Sparkles className="h-3.5 w-3.5 text-amber-300" />
           <span>{toast.text}</span>
