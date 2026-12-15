@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Sparkles, X } from 'lucide-react';
 import { useAppPreferences } from '@/contexts/AppPreferencesContext';
 import { useProgression } from '@/contexts/ProgressionContext';
@@ -14,18 +14,51 @@ import { MascotSvg } from './MascotSvg';
 export function TierUpModal() {
   const { t } = useAppPreferences();
   const { pendingTierUp, dismissTierUp, reopenPixCard } = useProgression();
+  const [isClosing, setIsClosing] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const requestDismiss = useCallback(
+    (afterDismiss?: () => void) => {
+      if (isClosing) return;
+      const reduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) {
+        dismissTierUp();
+        afterDismiss?.();
+        return;
+      }
+      setIsClosing(true);
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
+        setIsClosing(false);
+        dismissTierUp();
+        afterDismiss?.();
+      }, 160);
+    },
+    [isClosing, dismissTierUp]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!pendingTierUp) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        dismissTierUp();
+        requestDismiss();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pendingTierUp, dismissTierUp]);
+  }, [pendingTierUp, requestDismiss]);
 
   if (!pendingTierUp) return null;
 
@@ -35,20 +68,24 @@ export function TierUpModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm"
+      className={`camis-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm ${
+        isClosing ? 'is-closing' : ''
+      }`}
       onClick={(e) => {
-        if (e.target === e.currentTarget) dismissTierUp();
+        if (e.target === e.currentTarget) requestDismiss();
       }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="camis-tier-up-title"
-        className="camis-surface-card relative w-full max-w-md rounded-3xl p-6 text-center shadow-2xl"
+        className={`camis-surface-card camis-modal-panel camis-modal-panel--ceremony relative w-full max-w-md rounded-3xl p-6 text-center shadow-2xl ${
+          isClosing ? 'is-closing' : ''
+        }`}
       >
         <button
           type="button"
-          onClick={dismissTierUp}
+          onClick={() => requestDismiss()}
           aria-label={t.gamification.hub.closeLabel}
           className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
         >
@@ -106,7 +143,7 @@ export function TierUpModal() {
 
         <button
           type="button"
-          onClick={dismissTierUp}
+          onClick={() => requestDismiss()}
           className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-6 py-3 text-sm font-extrabold shadow-md transition"
           style={{
             backgroundColor: 'var(--accent)',
@@ -121,10 +158,7 @@ export function TierUpModal() {
           {t.gamification.tierUpModal.guildHint}{' '}
           <button
             type="button"
-            onClick={() => {
-              dismissTierUp();
-              reopenPixCard();
-            }}
+            onClick={() => requestDismiss(reopenPixCard)}
             className="font-bold underline underline-offset-2"
             style={{ color: 'var(--palette-ink)' }}
           >

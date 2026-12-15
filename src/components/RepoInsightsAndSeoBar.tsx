@@ -150,8 +150,10 @@ export function RepoInsightsAndSeoBar({ analysis, seo }: RepoInsightsAndSeoBarPr
 
           <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-orange-100 dark:bg-slate-800">
             <div
-              className={`h-full rounded-full bg-gradient-to-r ${seoColorClass} transition-all duration-500`}
-              style={{ width: `${seo.score}%` }}
+              className={`camis-gpu-bar-fill bg-gradient-to-r ${seoColorClass}`}
+              style={{
+                transform: `translate3d(-${100 - Math.min(100, Math.max(0, seo.score))}%, 0, 0)`,
+              }}
             />
           </div>
 

@@ -6,6 +6,7 @@ import { TopbarMiniAvatar } from '@/components/gamification/TopbarMiniAvatar';
 import { useAppPreferences } from '@/contexts/AppPreferencesContext';
 import { useProgression } from '@/contexts/ProgressionContext';
 import { PALETTE_ORDER, type PaletteId } from '@/lib/gamification/progression-engine';
+import { runViewTransition } from '@/lib/motion/view-transition';
 import { RepoPostLogo } from './RepoPostLogo';
 
 interface HeaderBarProps {
@@ -22,7 +23,7 @@ export function HeaderBar({ onLocaleSwitch }: HeaderBarProps) {
         <RepoPostLogo subtitle={t.header.subtitle} brandAlt={t.header.brandAlt} />
 
         <div
-          className="flex items-center gap-1.5 overflow-x-auto sm:gap-2"
+          className="camis-no-scrollbar -my-1 flex items-center gap-1.5 overflow-x-auto overflow-y-hidden py-1 sm:my-0 sm:gap-2 sm:overflow-visible sm:py-0"
           style={{ touchAction: 'pan-x' }}
         >
           {/* Seletor compacto de Paleta Progressiva */}
@@ -32,7 +33,10 @@ export function HeaderBar({ onLocaleSwitch }: HeaderBarProps) {
             <select
               aria-label={t.gamification.hud.paletteButton}
               value={state.palette}
-              onChange={(e) => setPalette(e.target.value as PaletteId)}
+              onChange={(e) => {
+                const nextPalette = e.target.value as PaletteId;
+                runViewTransition(() => setPalette(nextPalette));
+              }}
               className="cursor-pointer bg-transparent pr-1 text-xs font-bold focus:outline-none dark:bg-slate-900"
             >
               {PALETTE_ORDER.map((pid) => (

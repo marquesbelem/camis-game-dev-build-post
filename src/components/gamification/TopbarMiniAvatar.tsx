@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Lock } from 'lucide-react';
 import { useAppPreferences } from '@/contexts/AppPreferencesContext';
 import { useProgression } from '@/contexts/ProgressionContext';
@@ -24,19 +24,41 @@ export function TopbarMiniAvatar() {
 
   const levelLabel = t.gamification.hud.level.replace('{level}', String(levelInfo.level));
   const auraRank = cosmeticSlots.aura?.rank ?? 0;
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (xpPulseTick <= 0) return;
+    const el = btnRef.current;
+    if (!el || typeof el.animate !== 'function') return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    el.animate(
+      [
+        { transform: 'scale3d(1, 1, 1)' },
+        { transform: 'scale3d(1.06, 1.06, 1)' },
+        { transform: 'scale3d(1, 1, 1)' },
+      ],
+      {
+        duration: 420,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      }
+    );
+  }, [xpPulseTick]);
 
   return (
     <button
-      key={xpPulseTick > 0 ? `pulse-${xpPulseTick}` : 'idle'}
+      ref={btnRef}
       type="button"
       onClick={(e) => openHub('overview', e.currentTarget)}
       aria-haspopup="dialog"
       aria-expanded={isHubOpen}
       aria-label={`${t.gamification.hud.openHub} (${levelLabel})`}
       title={t.gamification.hud.openHub}
-      className={`camis-topbar-avatar group relative inline-flex min-h-[44px] items-center gap-2 rounded-full border border-orange-200/80 bg-white/95 py-1 pl-1.5 pr-3 text-left shadow-sm transition dark:border-slate-700 dark:bg-slate-900/95 ${
-        xpPulseTick > 0 ? 'camis-hud-pulse' : ''
-      }`}
+      className="camis-topbar-avatar group relative inline-flex min-h-[44px] items-center gap-2 rounded-full border border-orange-200/80 bg-white/95 py-1 pl-1.5 pr-3 text-left shadow-sm dark:border-slate-700 dark:bg-slate-900/95"
       style={{
         boxShadow: '0 2px 12px var(--tier-glow)',
       }}
@@ -75,9 +97,9 @@ export function TopbarMiniAvatar() {
 
         <div className="mt-1 hidden h-1.5 w-14 overflow-hidden rounded-full bg-slate-200 sm:block dark:bg-slate-800">
           <div
-            className="h-full rounded-full transition-all duration-300"
+            className="camis-gpu-bar-fill"
             style={{
-              width: `${Math.max(8, levelInfo.tierProgressPct)}%`,
+              transform: `translate3d(-${100 - Math.min(100, Math.max(8, levelInfo.tierProgressPct))}%, 0, 0)`,
               background:
                 'linear-gradient(90deg, var(--tier-primary), var(--tier-secondary), var(--tier-spark))',
             }}

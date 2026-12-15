@@ -12,6 +12,7 @@ import { TierUpModal } from '@/components/gamification/TierUpModal';
 import { useAppPreferences } from '@/contexts/AppPreferencesContext';
 import { useProgression } from '@/contexts/ProgressionContext';
 import { useRecentRepos } from '@/hooks/useRecentRepos';
+import { runViewTransition } from '@/lib/motion/view-transition';
 import { buildPostsFromAnalysis } from '@/lib/post-generator/generator';
 import type { GeneratePostApiResponse, Locale, PostAngle, RepoAnalysis } from '@/types/repo';
 
@@ -95,7 +96,7 @@ export default function HomePage() {
 
   const handleAngleChange = useCallback(
     (nextAngle: PostAngle) => {
-      setAngle(nextAngle);
+      runViewTransition(() => setAngle(nextAngle));
       triggerSfx('clique');
       if (analysis) {
         recordAction('switch_angle', { repoUrl: analysis.url, angle: nextAngle });
@@ -139,7 +140,10 @@ export default function HomePage() {
 
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6 sm:px-6 sm:py-10">
         {/* Hero Compacto Mobile-First */}
-        <section className="mx-auto max-w-3xl text-center">
+        <section
+          className="camis-enter-stagger mx-auto max-w-3xl text-center"
+          style={{ '--stagger-index': 0 } as React.CSSProperties}
+        >
           <span
             className="inline-flex items-center gap-2 rounded-full border px-4 py-1 text-xs font-extrabold"
             style={{
@@ -159,29 +163,44 @@ export default function HomePage() {
         </section>
 
         {/* Formulário de Entrada */}
-        <RepoInputCard
-          url={url}
-          onUrlChange={setUrl}
-          onSubmit={handleAnalyze}
-          isLoading={isLoading}
-          errorMessage={errorMessage}
-          recentRepos={recentRepos}
-        />
+        <div
+          className="camis-enter-stagger"
+          style={{ '--stagger-index': 1 } as React.CSSProperties}
+        >
+          <RepoInputCard
+            url={url}
+            onUrlChange={setUrl}
+            onSubmit={handleAnalyze}
+            isLoading={isLoading}
+            errorMessage={errorMessage}
+            recentRepos={recentRepos}
+          />
+        </div>
 
         {/* Resultados: Raio-X + Pontuação SEO + 2 Opções de Publicação */}
         {analysis && posts && (
           <div className="space-y-6">
-            <RepoInsightsAndSeoBar analysis={analysis} seo={posts.seo} />
-            <PostResultsSection
-              posts={posts}
-              repoName={analysis.name}
-              readmeImages={analysis.readmeImages}
-              angle={angle}
-              onAngleChange={handleAngleChange}
-              onPostCopied={handlePostCopied}
-              onImageCopied={handleImageCopied}
-              onImageCopyError={handleImageCopyError}
-            />
+            <div
+              className="camis-enter-stagger"
+              style={{ '--stagger-index': 0 } as React.CSSProperties}
+            >
+              <RepoInsightsAndSeoBar analysis={analysis} seo={posts.seo} />
+            </div>
+            <div
+              className="camis-enter-stagger"
+              style={{ '--stagger-index': 1 } as React.CSSProperties}
+            >
+              <PostResultsSection
+                posts={posts}
+                repoName={analysis.name}
+                readmeImages={analysis.readmeImages}
+                angle={angle}
+                onAngleChange={handleAngleChange}
+                onPostCopied={handlePostCopied}
+                onImageCopied={handleImageCopied}
+                onImageCopyError={handleImageCopyError}
+              />
+            </div>
           </div>
         )}
       </main>

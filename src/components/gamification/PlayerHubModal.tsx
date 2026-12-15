@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Award,
   Check,
@@ -26,6 +26,7 @@ import {
   isAchievementUnlocked,
 } from '@/lib/gamification/progression-engine';
 import { MascotSvg } from './MascotSvg';
+import { runViewTransition } from '@/lib/motion/view-transition';
 
 /**
  * Centered Player Hub Popup Modal (simplified format).
@@ -56,7 +57,35 @@ export function PlayerHubModal() {
   } = useProgression();
 
   const [detailsExpanded, setDetailsExpanded] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const requestClose = useCallback(() => {
+    if (isClosing) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      closeHub();
+      return;
+    }
+    setIsClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setIsClosing(false);
+      closeHub();
+    }, 160);
+  }, [isClosing, closeHub]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isHubOpen) return;
@@ -65,12 +94,12 @@ export function PlayerHubModal() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        closeHub();
+        requestClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isHubOpen, closeHub]);
+  }, [isHubOpen, requestClose]);
 
   if (!isHubOpen) return null;
 
@@ -102,16 +131,20 @@ export function PlayerHubModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5"
+      className={`camis-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5 ${
+        isClosing ? 'is-closing' : ''
+      }`}
       onClick={(e) => {
-        if (e.target === e.currentTarget) closeHub();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="camis-player-hub-title"
-        className="camis-surface-card relative flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl shadow-2xl"
+        className={`camis-surface-card camis-modal-panel relative flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl shadow-2xl ${
+          isClosing ? 'is-closing' : ''
+        }`}
         style={{
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
@@ -136,7 +169,7 @@ export function PlayerHubModal() {
           <button
             ref={closeBtnRef}
             type="button"
-            onClick={closeHub}
+            onClick={requestClose}
             aria-label={t.gamification.hub.closeLabel}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
@@ -164,7 +197,7 @@ export function PlayerHubModal() {
                 role="tab"
                 type="button"
                 aria-selected={selected}
-                onClick={() => setHubTab(tabKey)}
+                onClick={() => runViewTransition(() => setHubTab(tabKey))}
                 className={`min-h-[44px] rounded-full px-4 py-2 text-xs font-extrabold transition ${
                   selected
                     ? 'shadow-sm'
@@ -186,7 +219,7 @@ export function PlayerHubModal() {
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+        <div className="camis-vt-hub-panel flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
           {/* XP Lock Warning Banner (visible across tabs when pinned to earlier tier) */}
           {isXpLocked && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200">
@@ -305,9 +338,9 @@ export function PlayerHubModal() {
                     <div className="space-y-1.5 pt-1">
                       <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
                         <div
-                          className="h-full rounded-full transition-all duration-500"
+                          className="camis-gpu-bar-fill"
                           style={{
-                            width: `${Math.max(4, levelInfo.tierProgressPct)}%`,
+                            transform: `translate3d(-${100 - Math.min(100, Math.max(4, levelInfo.tierProgressPct))}%, 0, 0)`,
                             background:
                               'linear-gradient(90deg, var(--tier-primary), var(--tier-secondary), var(--tier-spark))',
                           }}
@@ -449,7 +482,7 @@ export function PlayerHubModal() {
                         key={pid}
                         type="button"
                         aria-pressed={selected}
-                        onClick={() => setPalette(pid)}
+                        onClick={() => runViewTransition(() => setPalette(pid))}
                         className={`flex min-h-[44px] items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
                           selected
                             ? 'shadow-sm'
@@ -486,7 +519,7 @@ export function PlayerHubModal() {
           {/* TAB 2: 6 Tiers Trail (with clickable visual pinning) */}
           {hubTab === 'tiers' && (
             <div className="grid gap-3 sm:grid-cols-2">
-              {TIERS.map((tier) => {
+              {TIERS.map((tier, idx) => {
                 const isUnlocked = levelInfo.unlockedTierIndex >= tier.index;
                 const isActiveVisual = activeTierIndex === tier.index;
                 const palTier = activePalette.tiers[tier.index];
@@ -499,16 +532,19 @@ export function PlayerHubModal() {
                     disabled={!isUnlocked}
                     onClick={() => pinTier(tier.index)}
                     aria-pressed={isActiveVisual}
-                    className={`camis-subcard flex flex-col justify-between rounded-2xl p-4 text-left transition ${
+                    className={`camis-subcard camis-enter-stagger flex flex-col justify-between rounded-2xl p-4 text-left transition ${
                       !isUnlocked ? 'cursor-not-allowed opacity-60 grayscale' : 'cursor-pointer'
                     }`}
                     style={
-                      isActiveVisual
-                        ? {
-                            borderColor: palTier.colors[0],
-                            boxShadow: `0 0 0 2px ${palTier.colors[1]}, 0 8px 20px ${palTier.glow}`,
-                          }
-                        : undefined
+                      {
+                        '--stagger-index': Math.min(idx, 5),
+                        ...(isActiveVisual
+                          ? {
+                              borderColor: palTier.colors[0],
+                              boxShadow: `0 0 0 2px ${palTier.colors[1]}, 0 8px 20px ${palTier.glow}`,
+                            }
+                          : undefined),
+                      } as React.CSSProperties
                     }
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -596,7 +632,7 @@ export function PlayerHubModal() {
                     </h3>
 
                     <div className="grid gap-2.5 sm:grid-cols-2">
-                      {slotAchievements.map((ach) => {
+                      {slotAchievements.map((ach, idx) => {
                         const unlocked = isAchievementUnlocked(state, ach);
                         const isDisabled = state.disabledAchievements.includes(ach.id);
                         const isEquipped = unlocked && !isDisabled;
@@ -613,18 +649,21 @@ export function PlayerHubModal() {
                             disabled={!unlocked}
                             aria-pressed={unlocked ? isEquipped : undefined}
                             onClick={() => toggleAchievementCosmetic(ach.id)}
-                            className={`camis-subcard flex flex-col justify-between rounded-2xl p-3.5 text-left transition ${
+                            className={`camis-subcard camis-enter-stagger flex flex-col justify-between rounded-2xl p-3.5 text-left transition ${
                               unlocked
                                 ? 'cursor-pointer'
                                 : 'cursor-not-allowed opacity-70 grayscale'
                             }`}
                             style={
-                              isEquipped
-                                ? {
-                                    borderColor: 'var(--tier-primary)',
-                                    boxShadow: '0 4px 14px var(--tier-glow)',
-                                  }
-                                : undefined
+                              {
+                                '--stagger-index': Math.min(idx, 5),
+                                ...(isEquipped
+                                  ? {
+                                      borderColor: 'var(--tier-primary)',
+                                      boxShadow: '0 4px 14px var(--tier-glow)',
+                                    }
+                                  : undefined),
+                              } as React.CSSProperties
                             }
                           >
                             <div className="flex items-start gap-3">

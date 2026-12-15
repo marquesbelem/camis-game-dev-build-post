@@ -32,6 +32,60 @@ export function VisualProgressionLayer() {
     let touchStartY = 0;
     let touchDownAt = 0;
     let releaseTimer: number | null = null;
+    let rafId = 0;
+
+    const stopFollowerLoop = () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const hideFollower = () => {
+      targetPosRef.current.visible = false;
+      stopFollowerLoop();
+      if (followerRef.current) {
+        followerRef.current.style.opacity = '0';
+      }
+    };
+
+    const stepFollower = () => {
+      rafId = 0;
+      const el = followerRef.current;
+      const target = targetPosRef.current;
+
+      if (
+        !el ||
+        !target.visible ||
+        document.hidden ||
+        !state.cursorFx ||
+        !isFinePointer() ||
+        isReducedMotion()
+      ) {
+        if (el) el.style.opacity = '0';
+        return;
+      }
+
+      const dx = target.x - currentPosRef.current.x;
+      const dy = target.y - currentPosRef.current.y;
+      currentPosRef.current.x += dx * 0.22;
+      currentPosRef.current.y += dy * 0.22;
+
+      el.style.transform = `translate3d(${Math.round(currentPosRef.current.x)}px, ${Math.round(
+        currentPosRef.current.y
+      )}px, 0)`;
+      el.style.opacity = '0.9';
+
+      if (Math.abs(dx) >= 0.25 || Math.abs(dy) >= 0.25) {
+        rafId = window.requestAnimationFrame(stepFollower);
+      }
+    };
+
+    const startFollowerLoop = () => {
+      if (rafId === 0 && !document.hidden) {
+        rafId = window.requestAnimationFrame(stepFollower);
+      }
+    };
 
     const clearTouchPress = (immediate = false) => {
       if (!activeTouchEl) return;
@@ -51,16 +105,27 @@ export function VisualProgressionLayer() {
       }
     };
 
+    const syncVisibilityState = () => {
+      const hidden = document.hidden;
+      document.documentElement.classList.toggle('is-tab-hidden', hidden);
+      if (hidden) {
+        hideFollower();
+        clearTouchPress(true);
+      }
+    };
+    syncVisibilityState();
+
     const handlePointerMove = (e: PointerEvent) => {
       // Update cursor companion target on fine pointers when cursorFx is active
-      if (state.cursorFx && isFinePointer() && !isReducedMotion()) {
+      if (!document.hidden && state.cursorFx && isFinePointer() && !isReducedMotion()) {
         targetPosRef.current = {
           x: e.clientX + 20,
           y: e.clientY + 20,
           visible: true,
         };
+        startFollowerLoop();
       } else {
-        targetPosRef.current.visible = false;
+        hideFollower();
       }
 
       // Cancel touch press if user drags > 10px (scroll disambiguation)
@@ -124,7 +189,7 @@ export function VisualProgressionLayer() {
     const handlePointerUp = () => clearTouchPress(false);
     const handlePointerCancel = () => clearTouchPress(true);
     const handlePointerLeaveDoc = () => {
-      targetPosRef.current.visible = false;
+      hideFollower();
       clearTouchPress(true);
     };
 
@@ -133,26 +198,49 @@ export function VisualProgressionLayer() {
     window.addEventListener('pointerup', handlePointerUp, { passive: true });
     window.addEventListener('pointercancel', handlePointerCancel, { passive: true });
     document.addEventListener('mouseleave', handlePointerLeaveDoc, { passive: true });
+    document.addEventListener('visibilitychange', syncVisibilityState);
 
-    let rafId = 0;
-    const animateFollower = () => {
-      const el = followerRef.current;
-      if (el) {
-        const target = targetPosRef.current;
-        if (target.visible && state.cursorFx && isFinePointer() && !isReducedMotion()) {
-          currentPosRef.current.x += (target.x - currentPosRef.current.x) * 0.22;
-          currentPosRef.current.y += (target.y - currentPosRef.current.y) * 0.22;
-          el.style.transform = `translate3d(${Math.round(currentPosRef.current.x)}px, ${Math.round(
-            currentPosRef.current.y
-          )}px, 0)`;
-          el.style.opacity = '0.9';
-        } else {
-          el.style.opacity = '0';
+    // Pause CSS animations outside viewport via single IntersectionObserver
+    const observedSet = new WeakSet<Element>();
+    const OFFSCREEN_SELECTOR =
+      '.camis-surface-card, .camis-hero-card, .tier-foil-title, .camis-aura-spin, .camis-aura-spin-fast';
+
+    let io: IntersectionObserver | null = null;
+    let mo: MutationObserver | null = null;
+    let scanRafId = 0;
+
+    const registerAnimatedNodes = () => {
+      scanRafId = 0;
+      if (!io) return;
+      const nodes = document.querySelectorAll(OFFSCREEN_SELECTOR);
+      nodes.forEach((node) => {
+        if (!observedSet.has(node)) {
+          observedSet.add(node);
+          io?.observe(node);
         }
-      }
-      rafId = window.requestAnimationFrame(animateFollower);
+      });
     };
-    rafId = window.requestAnimationFrame(animateFollower);
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      io = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            entry.target.classList.toggle('is-offscreen-paused', !entry.isIntersecting);
+          }
+        },
+        { rootMargin: '64px' }
+      );
+      registerAnimatedNodes();
+
+      if (typeof MutationObserver !== 'undefined' && document.body) {
+        mo = new MutationObserver(() => {
+          if (scanRafId === 0) {
+            scanRafId = window.requestAnimationFrame(registerAnimatedNodes);
+          }
+        });
+        mo.observe(document.body, { childList: true, subtree: true });
+      }
+    }
 
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
@@ -160,7 +248,11 @@ export function VisualProgressionLayer() {
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
       document.removeEventListener('mouseleave', handlePointerLeaveDoc);
-      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', syncVisibilityState);
+      stopFollowerLoop();
+      if (scanRafId !== 0) window.cancelAnimationFrame(scanRafId);
+      io?.disconnect();
+      mo?.disconnect();
       if (releaseTimer !== null) window.clearTimeout(releaseTimer);
     };
   }, [state.cursorFx]);

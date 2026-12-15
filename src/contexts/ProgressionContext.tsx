@@ -168,6 +168,7 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     root.dataset.theme = theme;
     root.dataset.palette = pal.id;
     root.dataset.fxScope = 'global-t0';
+    root.dataset.motionProfile = 'balanced';
     root.dataset.cursorFx = String(state.cursorFx);
     root.dataset.tier = String(activeTierIndex);
     body.dataset.tier = String(activeTierIndex);

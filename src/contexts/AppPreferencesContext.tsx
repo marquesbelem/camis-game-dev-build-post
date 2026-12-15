@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { ptDictionary, type TranslationDictionary } from '@/i18n/pt';
 import { enDictionary } from '@/i18n/en';
+import { runViewTransition } from '@/lib/motion/view-transition';
 import { playSfx, type SfxEvent } from '@/lib/sfx/sound-engine';
 import type { Locale } from '@/types/repo';
 
@@ -81,18 +82,18 @@ export function AppPreferencesProvider({ children }: { children: React.ReactNode
   }, [soundEnabled]);
 
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next: ThemeMode = prev === 'light' ? 'dark' : 'light';
+    const next: ThemeMode = theme === 'light' ? 'dark' : 'light';
+    runViewTransition(() => {
+      setTheme(next);
       document.documentElement.classList.toggle('dark', next === 'dark');
-      try {
-        window.localStorage.setItem(STORAGE_THEME_KEY, next);
-      } catch {
-        // ignore
-      }
-      playSfx(next === 'dark' ? 'toggle_on' : 'toggle_off', soundEnabled);
-      return next;
     });
-  }, [soundEnabled]);
+    try {
+      window.localStorage.setItem(STORAGE_THEME_KEY, next);
+    } catch {
+      // ignore
+    }
+    playSfx(next === 'dark' ? 'toggle_on' : 'toggle_off', soundEnabled);
+  }, [theme, soundEnabled]);
 
   const toggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
