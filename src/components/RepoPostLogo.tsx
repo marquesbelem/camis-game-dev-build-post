@@ -15,7 +15,7 @@ export function RepoPostLogo({ subtitle, brandAlt }: RepoPostLogoProps) {
         viewBox="0 0 48 48"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="h-10 w-10 shrink-0 shadow-sm shadow-orange-600/20 rounded-2xl"
+        className="h-10 w-10 shrink-0 rounded-[14px] shadow-sm shadow-orange-600/20"
         aria-hidden="true"
       >
         <defs>

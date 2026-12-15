@@ -89,11 +89,19 @@ export function PostResultsSection({
                 key={item}
                 type="button"
                 onClick={() => onAngleChange(item)}
-                className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                className={`min-h-[38px] rounded-full px-4 py-1.5 text-xs font-bold transition ${
                   active
-                    ? 'bg-orange-600 text-white shadow-sm shadow-orange-600/25 dark:bg-orange-500'
+                    ? 'shadow-sm'
                     : 'border border-orange-200 bg-white text-slate-700 hover:border-orange-400 hover:bg-orange-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-orange-500'
                 }`}
+                style={
+                  active
+                    ? {
+                        backgroundColor: 'var(--accent)',
+                        color: 'var(--accent-fg)',
+                      }
+                    : undefined
+                }
               >
                 {t.posts.angles[item]}
               </button>

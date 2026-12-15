@@ -1,4 +1,11 @@
-export type SfxEvent = 'clique' | 'toggle_on' | 'toggle_off';
+export type SfxEvent =
+  | 'clique'
+  | 'toggle_on'
+  | 'toggle_off'
+  | 'xp'
+  | 'level_up'
+  | 'conquista'
+  | 'moeda';
 
 export function playSfx(event: SfxEvent, enabled: boolean, forcePlay = false): void {
   if (typeof window === 'undefined') return;

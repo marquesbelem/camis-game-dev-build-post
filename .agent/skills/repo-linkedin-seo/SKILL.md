@@ -1,11 +1,11 @@
 ---
 name: repo-linkedin-seo
-description: Protocolo determinístico e zero-key para extrair dados reais de repositórios públicos (GitHub e GitLab) e gerar posts otimizados para SEO no LinkedIn (Curto e Elaborado, nos ângulos Showcase, Devlog e Técnico, em PT-BR e EN).
+description: Protocolo determinístico e zero-key para extrair dados reais de repositórios públicos (GitHub e GitLab) e gerar posts otimizados para SEO no LinkedIn (Curto e Elaborado, nos ângulos Showcase, Devlog e Técnico, em PT-BR e EN), preservando o tom de voz e a linguagem dos documentos e arquivos do repositório.
 ---
 
 # Skill: Repo-to-LinkedIn SEO Engine (Zero-Key & Determinístico)
 
-Esta skill define a arquitetura, heurísticas e regras de copywriting técnico usadas pelo backend do **Camis GameDev Build Post** para transformar qualquer repositório público (GitHub ou GitLab) em duas opções de post para LinkedIn — **sem modelos de IA externos e sem chaves de API**.
+Esta skill define a arquitetura, heurísticas e regras de copywriting técnico usadas pelo backend do **Camis GameDev Build Post** para transformar qualquer repositório público (GitHub ou GitLab) em duas opções de post para LinkedIn — **sem modelos de IA externos e sem chaves de API**, mantendo o tom de voz e a linguagem empregados nos documentos e arquivos do repositório original.
 
 ---
 
@@ -17,6 +17,9 @@ Esta skill define a arquitetura, heurísticas e regras de copywriting técnico u
 3. **Fidelidade aos Dados Reais**:
    - Nunca inventar funcionalidades, métricas ou tecnologias que não estejam presentes no `README`, nos manifestos, na árvore de arquivos, nos tópicos ou nos commits recentes.
    - Se o repositório não possuir `README.md`, o motor extrai evidências reais da árvore de diretórios, manifestos, linguagens e últimos commits.
+4. **Preservação do Tom de Voz e Linguagem dos Documentos**:
+   - Os posts gerados devem espelhar o registro/tom (`technical_formal`, `direct_pragmatic` ou `casual_expressive`), a pessoa narrativa (`1ª pessoa singular`, `1ª pessoa plural` ou `impessoal/institucional`), a densidade de marcadores visuais/emojis (sóbrio sem emojis vs. moderado/expressivo), o vocabulário autoral (títulos de seção e terminologia de domínio) e o idioma predominante nos documentos e arquivos do repositório (`README*`, documentos `.md` suplementares, descrições de manifestos e histórico de commits).
+   - Nunca sobrescrever repositórios sóbrios e técnicos com clichês informais, nem remover a energia e personalidade de devlogs criativos ou indies.
 
 ---
 
@@ -32,22 +35,24 @@ Esta skill define a arquitetura, heurísticas e regras de copywriting técnico u
   2. `GET /repos/{owner}/{repo}/languages`.
   3. `GET /repos/{owner}/{repo}/commits?per_page=5`.
   4. `GET /repos/{owner}/{repo}/git/trees/{default_branch}?recursive=1` (até 250 caminhos relevantes para detectar manifestos e estrutura).
-  5. `GET https://raw.githubusercontent.com/{owner}/{repo}/{branch}/README.md` (com fallback para `readme.md`, `README.pt-BR.md`, etc.) + manifestos detectados.
+  5. `GET https://raw.githubusercontent.com/{owner}/{repo}/{branch}/README.md` (com fallback para `readme.md`, `README.pt-BR.md`, etc.) + até 2 documentos Markdown suplementares relevantes (`README.*`, `ARCHITECTURE.md`, `OVERVIEW.md`, `DESIGN.md`, `ROADMAP.md`, `CHANGELOG.md`, `CONTRIBUTING.md` ou `docs/*.md`, ignorando `LICENSE*`, `CODE_OF_CONDUCT*` e `SECURITY*`) + manifestos detectados (`package.json`, `pyproject.toml`, `Cargo.toml`, etc., aproveitando também o campo `description` como fallback).
 - **GitHub (Fallback Automático contra Rate-Limit `403`/`429`)**:
   1. Busca a página HTML pública `https://github.com/{owner}/{repo}` para confirmar visibilidade pública, extrair `<meta property="og:description">`, tópicos e título.
   2. Tenta baixar `README.md` e manifestos comuns (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `ProjectSettings/ProjectVersion.txt`, `project.godot`, `default.project.json`) diretamente via `raw.githubusercontent.com` nas branches `main` e `master`.
   3. Sinaliza `fetchedViaFallback: true` para transparência na UI.
 - **GitLab**:
   1. `GET /api/v4/projects/{encodedPath}` (valida `visibility === 'public'`).
-  2. `/languages`, `/repository/tree?recursive=true&per_page=100`, `/repository/commits?per_page=5` e `raw` de `README.md` e manifestos.
+  2. `/languages`, `/repository/tree?recursive=true&per_page=100`, `/repository/commits?per_page=5` e `raw` de `README.md`, até 2 documentos `.md` suplementares e manifestos.
 
-### 2.3 Limpeza do README (`readme-parser.ts`)
+### 2.3 Limpeza do README e Documentos (`readme-parser.ts`)
 - Remove badges (`shields.io`, links com imagem), tags HTML decorativas e blocos de código extensos.
 - Converte links Markdown `[texto](url)` em `texto`.
 - Extrai:
   - `cleanTitle`: título principal limpo.
-  - `summaryParagraphs`: até 2 parágrafos reais de resumo, ignorando linhas de boilerplate ("clone the repo", "npm install", índices).
+  - `summaryParagraphs`: até 4 parágrafos reais de resumo (combinando `README` e documentos suplementares sem duplicação), ignorando linhas de boilerplate ("clone the repo", "npm install", índices).
   - `features`: até 6 itens reais de listas de funcionalidades/recursos.
+  - `sectionHeadings`: até 8 cabeçalhos H2–H4 autênticos do documento (ignorando seções de instalação/licença/boilerplate).
+  - `proseSample`: amostra de prosa limpa preservando pontuação (`!`) e emojis reais para análise de voz.
   - `detectedDemoUrl`: URL de produção/demo encontrada quando não há `homepage` configurada.
 
 ### 2.4 Detecção de Stack & Engines GameDev (`stack-detector.ts`)
@@ -57,6 +62,18 @@ Esta skill define a arquitetura, heurísticas e regras de copywriting técnico u
   - **Godot**: `project.godot` (extrai nome do projeto/versão/GDScript).
   - **Roblox / Luau**: `default.project.json` (Rojo) ou arquivos `.luau` / `.lua`.
   - **Scratch**: arquivos `.sb3`.
+
+### 2.5 Perfilamento de Tom de Voz e Linguagem (`voice-profiler.ts`)
+Heurísticas determinísticas sobre `proseSamples`, `sectionHeadings`, `description` e `recentCommits` produzem um `RepoVoiceProfile`:
+- `dominantLocale`: `'pt' | 'en' | 'unknown'` detectado a partir da prosa real dos documentos (com fallback para descrição e commits).
+- `tone`:
+  - `technical_formal`: presença de marcadores arquiteturais, científicos ou de engenharia formal (ex.: *arquitetura*, *protocolo*, *determinístico*, *pipeline*, *heurística*, *architecture*, *deterministic*, *specification*, *concurrency*).
+  - `casual_expressive`: presença de marcadores conversacionais/criativos ou exclamações frequentes (ex.: *bora*, *incrível*, *jornada*, *awesome*, *fun*, *adventure*, múltiplas `!`).
+  - `direct_pragmatic`: registro direto e objetivo quando não há predominância formal nem expressiva.
+- `perspective`:
+  - `first_singular` (`eu`, `meu`, `criei`, `I`, `my`, `I built`), `first_plural` (`nós`, `nosso`, `criamos`, `we`, `our`) ou `impersonal` (terceira pessoa / institucional).
+- `emojiDensity` (`'none' | 'moderate' | 'rich'`) & `preferredEmojis`: se o repositório possui documentos e não usa emojis pictográficos (`\p{Extended_Pictographic}`), define `'none'` e omite emojis decorativos no post; caso contrário preserva densidade moderada ou rica com os emojis reais do repositório.
+- **Cabeçalhos Autorais**: identifica `overviewHeading`, `featureHeading` e `architectureHeading` a partir dos títulos originais do repositório para reutilização direta no post elaborado quando compatíveis com o idioma efetivo.
 
 ---
 
@@ -81,6 +98,14 @@ Esta skill define a arquitetura, heurísticas e regras de copywriting técnico u
   - `showcase`: Foco em produto final, valor entregue e portfólio real.
   - `devlog`: Foco em jornada de construção, evolução recente (commits) e aprendizados práticos.
   - `technical`: Foco em arquitetura, escolhas de stack, manifestos e engenharia aplicada.
+
+### 3.3 Adaptação de Copywriting ao Tom de Voz e Linguagem Original
+1. **Idioma Efetivo**: Por padrão (`respectRepoLocale`), o idioma do post segue o idioma predominante dos documentos do repositório (`dominantLocale`), evitando posts bilíngues misturados; se o repositório for bilíngue (tiver conteúdo no idioma solicitado) ou o usuário alternar manualmente o idioma, o motor seleciona os parágrafos correspondentes.
+2. **Hooks, Conectores e CTAs**: Adaptados à matriz `(tone, perspective, emojiDensity, dominantLocale)`:
+   - Em repositórios `technical_formal` com `emojiDensity: 'none'`, hooks, subtítulos, linhas de stack, links e CTAs são gerados sem emojis decorativos e com vocabulário técnico preciso.
+   - Em repositórios `first_plural` ou `first_singular`, os verbos de abertura e CTA acompanham a pessoa narrativa do autor.
+   - Os subtítulos do post elaborado priorizam `overviewHeading`, `featureHeading` e `architectureHeading` extraídos dos documentos originais.
+3. **Invariantes de SEO**: Independentemente do tom, todo post mantém o hook antes da dobra (`<= 175–180` caracteres), escaneabilidade mobile, 3 a 5 hashtags, link do repositório e CTA com ponto de interrogação (`?`).
 
 ---
 

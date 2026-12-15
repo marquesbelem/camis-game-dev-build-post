@@ -4,6 +4,23 @@ export type PostAngle = 'showcase' | 'devlog' | 'technical';
 
 export type Locale = 'pt' | 'en';
 
+export type VoiceTone = 'technical_formal' | 'direct_pragmatic' | 'casual_expressive';
+
+export type VoicePerspective = 'first_singular' | 'first_plural' | 'impersonal';
+
+export type EmojiDensity = 'none' | 'moderate' | 'rich';
+
+export interface RepoVoiceProfile {
+  dominantLocale: Locale | 'unknown';
+  tone: VoiceTone;
+  perspective: VoicePerspective;
+  emojiDensity: EmojiDensity;
+  preferredEmojis: string[];
+  overviewHeading: string | null;
+  featureHeading: string | null;
+  architectureHeading: string | null;
+}
+
 export type ProjectCategory =
   | 'gamedev'
   | 'web'
@@ -65,6 +82,9 @@ export interface RepoAnalysis {
   readmeImages: RepoImageItem[];
   fetchedViaFallback: boolean;
   updatedAt: string | null;
+  sectionHeadings?: string[];
+  sourceDocuments?: string[];
+  voiceProfile?: RepoVoiceProfile;
 }
 
 export interface SeoCriterionResult {

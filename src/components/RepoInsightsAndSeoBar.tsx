@@ -13,6 +13,7 @@ import {
   Star,
   TrendingUp,
 } from 'lucide-react';
+import { CardCrest } from '@/components/gamification/CardCrest';
 import { useAppPreferences } from '@/contexts/AppPreferencesContext';
 import { pickBestRepoSummary } from '@/lib/post-generator/text-locale';
 import type { RepoAnalysis, SeoReport } from '@/types/repo';
@@ -45,13 +46,14 @@ export function RepoInsightsAndSeoBar({ analysis, seo }: RepoInsightsAndSeoBarPr
   return (
     <section className="grid gap-4 lg:grid-cols-12">
       {/* Raio-X do Repositório */}
-      <div className="rounded-3xl border border-orange-200/80 bg-white p-5 shadow-sm lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="camis-surface-card relative overflow-hidden rounded-3xl p-5 lg:col-span-7">
+        <CardCrest />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-bold tracking-wide text-orange-700 dark:bg-orange-950 dark:text-orange-300">
               {analysis.platform === 'github' ? 'GitHub' : 'GitLab'}
             </span>
-            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+            <h2 className="tier-foil-title text-base font-extrabold">
               {analysis.fullName}
             </h2>
           </div>
@@ -103,6 +105,12 @@ export function RepoInsightsAndSeoBar({ analysis, seo }: RepoInsightsAndSeoBarPr
                 : t.insights.imagesFoundPlural}
             </span>
           )}
+
+          {analysis.voiceProfile && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 dark:bg-slate-800">
+              {t.insights.voiceTone[analysis.voiceProfile.tone]}
+            </span>
+          )}
         </div>
 
         {analysis.techStack.length > 0 && (
@@ -127,14 +135,15 @@ export function RepoInsightsAndSeoBar({ analysis, seo }: RepoInsightsAndSeoBarPr
       </div>
 
       {/* Medidor de Score SEO */}
-      <div className="flex flex-col justify-between rounded-3xl border border-orange-200/80 bg-white p-5 shadow-sm lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
-        <div>
+      <div className="camis-surface-card relative flex flex-col justify-between overflow-hidden rounded-3xl p-5 lg:col-span-5">
+        <CardCrest />
+        <div className="relative z-10">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-slate-900 dark:text-white">
-              <TrendingUp className="h-4 w-4 text-orange-600 dark:text-orange-400" />
+            <span className="tier-foil-title inline-flex items-center gap-1.5 text-sm font-extrabold">
+              <TrendingUp className="h-4 w-4" style={{ color: 'var(--palette-ink)' }} />
               {t.insights.seoTitle}
             </span>
-            <span className="font-display text-xl text-orange-600 dark:text-orange-400">
+            <span className="font-display text-xl" style={{ color: 'var(--palette-ink)' }}>
               {seo.score}%
             </span>
           </div>
@@ -164,7 +173,7 @@ export function RepoInsightsAndSeoBar({ analysis, seo }: RepoInsightsAndSeoBarPr
             </button>
 
             {showTips && (
-              <ul className="mt-2.5 space-y-1.5 rounded-2xl bg-orange-50/70 p-3 text-xs font-medium text-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
+              <ul className="camis-subcard mt-2.5 space-y-1.5 rounded-2xl p-3 text-xs font-medium text-slate-700 dark:text-slate-300">
                 {seo.tips.map((tipKey) => (
                   <li key={tipKey} className="flex items-start gap-1.5">
                     <span className="mt-0.5 text-orange-500">•</span>

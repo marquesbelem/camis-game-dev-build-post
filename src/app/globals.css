@@ -13,6 +13,43 @@
   --brand-bright: #f97316;
   --brand-yellow: #fde047;
   --brand-yellow-ink: #713f12;
+
+  /* Camis GameDev Gamification & Palette Tokens */
+  --accent: #c2410c;
+  --accent-strong: #9a3412;
+  --accent-soft: rgba(194, 65, 12, 0.14);
+  --accent-fg: #ffffff;
+  --palette-ink: #b45309;
+  --palette-badge-1: #9a3412;
+  --palette-badge-2: #b45309;
+  --palette-badge-fg: #ffffff;
+  --foil-1: #7c2d12;
+  --foil-2: #c2410c;
+  --foil-3: #b45309;
+  --palette-supernova-border: linear-gradient(135deg, #fde047, #f97316, #ea580c, #fb7185, #facc15, #f59e0b);
+  --palette-supernova-conic: conic-gradient(#fde047, #f97316, #ea580c, #fb7185, #facc15, #f59e0b, #fde047);
+
+  /* Active Tier Tokens (Default Tier 0 Bronze) */
+  --tier-primary: #9a3412;
+  --tier-secondary: #ea580c;
+  --tier-tertiary: #fdba74;
+  --tier-spark: #fef08a;
+  --tier-glow: rgba(234, 88, 12, 0.28);
+  --tier-glow-strong: rgba(234, 88, 12, 0.5);
+
+  /* Surface & Geometry Tokens */
+  --camis-card-bg: #ffffff;
+  --camis-subcard-bg: #fff9f4;
+  --radius-card: 24px;
+  --radius-pill: 9999px;
+
+  /* Mobile Touch Tokens */
+  --touch-press-duration: 95ms;
+  --touch-release-duration: 180ms;
+  --touch-ripple-duration: 280ms;
+  --touch-scale-btn: 0.96;
+  --touch-scale-card: 0.984;
+  --touch-target-min: 44px;
 }
 
 .dark {
@@ -26,6 +63,21 @@
   --brand-bright: #fb923c;
   --brand-yellow: #fde047;
   --brand-yellow-ink: #422006;
+
+  --accent: #f59e0b;
+  --accent-strong: #fbbf24;
+  --accent-soft: rgba(245, 158, 11, 0.22);
+  --accent-fg: #0f172a;
+  --palette-ink: #fcd34d;
+  --palette-badge-1: #f59e0b;
+  --palette-badge-2: #fbbf24;
+  --palette-badge-fg: #0f172a;
+  --foil-1: #fde047;
+  --foil-2: #fbbf24;
+  --foil-3: #fdba74;
+
+  --camis-card-bg: #0f172a;
+  --camis-subcard-bg: #162033;
 }
 
 @theme inline {
@@ -44,4 +96,366 @@ body {
 
 .font-display {
   font-family: var(--font-bungee), system-ui, sans-serif;
+}
+
+/* Keyboard Focus Ring */
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Mobile Touch Hygiene & Tactile Press Feedback (CLS = 0) */
+:where(button, a[href], [role="button"], .camis-touch) {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--touch-release-duration) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--touch-release-duration) ease,
+    border-color var(--touch-release-duration) ease,
+    background-color var(--touch-release-duration) ease;
+}
+
+:where(button, [role="button"], .camis-touch) {
+  user-select: none;
+}
+
+:where(button, a[href], [role="button"]).is-touch-pressed:not(:disabled),
+:where(button, a[href], [role="button"]):active:not(:disabled) {
+  transform: scale(var(--touch-scale-btn));
+  transition-duration: var(--touch-press-duration);
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ============================================================================
+   Game-Stage Evolving Background
+   ============================================================================ */
+.camis-stage-bg {
+  opacity: 0.72;
+}
+
+.camis-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(84px);
+  opacity: 0.16;
+  transition: background 0.5s ease, opacity 0.5s ease;
+}
+
+.camis-orb-1 {
+  width: 420px;
+  height: 420px;
+  top: -120px;
+  left: -100px;
+  background: radial-gradient(circle, var(--tier-primary), transparent 70%);
+}
+
+.camis-orb-2 {
+  width: 380px;
+  height: 380px;
+  bottom: -100px;
+  right: -80px;
+  background: radial-gradient(circle, var(--tier-secondary), transparent 70%);
+}
+
+html[data-tier="3"] .camis-orb,
+html[data-tier="4"] .camis-orb,
+html[data-tier="5"] .camis-orb {
+  opacity: 0.28;
+}
+
+.camis-game-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 50% 35%, rgba(0, 0, 0, 0.65), transparent 78%);
+}
+
+.camis-hud-corners {
+  position: absolute;
+  inset: 14px;
+  border-radius: 24px;
+  border: 1px dashed rgba(148, 163, 184, 0.12);
+}
+
+/* ============================================================================
+   Foil Shimmer Typography (.tier-foil-title)
+   ============================================================================ */
+.tier-foil-title {
+  background-image: linear-gradient(120deg, var(--foil-1) 0%, var(--foil-2) 50%, var(--foil-3) 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+html[data-fx-scope="global-t0"]:is([data-tier="2"], [data-tier="3"], [data-tier="4"], [data-tier="5"]) .tier-foil-title,
+html[data-fx-scope="global-milestone"]:is([data-tier="2"], [data-tier="3"], [data-tier="4"], [data-tier="5"]) .tier-foil-title {
+  animation: camisFoilShimmer 5.5s linear infinite;
+}
+
+@keyframes camisFoilShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+/* ============================================================================
+   Global Surface Cards, Subcards, Tricolor Borders & Cursor Spotlight / Sheen
+   ============================================================================ */
+.camis-surface-card,
+.camis-hero-card,
+.camis-subcard {
+  position: relative;
+  --spot-x: 50%;
+  --spot-y: 50%;
+}
+
+.camis-surface-card,
+.camis-hero-card {
+  background-color: var(--camis-card-bg);
+  border: 1.5px solid var(--border-soft);
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.08);
+}
+
+.camis-surface-card--tinted {
+  --camis-card-bg: var(--bg-subtle);
+}
+
+.camis-subcard {
+  background-color: var(--camis-subcard-bg);
+  border: 1px solid var(--border-soft);
+}
+
+/* Tier 0 (global-t0): gentle tier-tinted border & soft warmth */
+html[data-fx-scope="global-t0"][data-tier="0"] .camis-surface-card,
+html[data-fx-scope="global-t0"][data-tier="0"] .camis-hero-card {
+  border-color: color-mix(in srgb, var(--tier-primary) 26%, var(--border-soft));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 8px 24px -10px var(--tier-glow);
+}
+
+html[data-fx-scope="global-t0"][data-tier="0"] .camis-subcard {
+  border-color: color-mix(in srgb, var(--tier-secondary) 22%, var(--border-soft));
+}
+
+/* Tiers 1..5 in global-t0 OR Tiers 2..5 in global-milestone: Tricolor border-box + Triple-Layer Glow */
+html[data-fx-scope="global-t0"]:is([data-tier="1"], [data-tier="2"], [data-tier="3"], [data-tier="4"], [data-tier="5"]) .camis-surface-card,
+html[data-fx-scope="global-t0"]:is([data-tier="1"], [data-tier="2"], [data-tier="3"], [data-tier="4"], [data-tier="5"]) .camis-hero-card,
+html[data-fx-scope="global-milestone"]:is([data-tier="2"], [data-tier="3"], [data-tier="4"], [data-tier="5"]) .camis-surface-card,
+html[data-fx-scope="global-milestone"]:is([data-tier="2"], [data-tier="3"], [data-tier="4"], [data-tier="5"]) .camis-hero-card {
+  border: 1.5px solid transparent;
+  border-color: transparent;
+  background:
+    linear-gradient(var(--camis-card-bg), var(--camis-card-bg)) padding-box,
+    linear-gradient(135deg, var(--tier-primary), var(--tier-secondary), var(--tier-tertiary)) border-box;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 10px 28px -8px var(--tier-glow);
+}
+
+html[data-fx-scope="global-t0"]:is([data-tier="1"], [data-tier="2"], [data-tier="3"], [data-tier="4"], [data-tier="5"]) .camis-subcard,
+html[data-fx-scope="global-milestone"]:is([data-tier="2"], [data-tier="3"], [data-tier="4"], [data-tier="5"]) .camis-subcard {
+  border: 1px solid transparent;
+  border-color: transparent;
+  background:
+    linear-gradient(var(--camis-subcard-bg), var(--camis-subcard-bg)) padding-box,
+    linear-gradient(135deg, color-mix(in srgb, var(--tier-primary) 55%, transparent), color-mix(in srgb, var(--tier-secondary) 55%, transparent), color-mix(in srgb, var(--tier-tertiary) 55%, transparent)) border-box;
+}
+
+/* Tier 5 Supernova Border */
+html[data-fx-scope="global-t0"][data-tier="5"] .camis-surface-card,
+html[data-fx-scope="global-t0"][data-tier="5"] .camis-hero-card,
+html[data-fx-scope="global-milestone"][data-tier="5"] .camis-surface-card,
+html[data-fx-scope="global-milestone"][data-tier="5"] .camis-hero-card {
+  background:
+    linear-gradient(var(--camis-card-bg), var(--camis-card-bg)) padding-box,
+    var(--palette-supernova-border) border-box;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 12px 34px -6px var(--tier-glow-strong);
+}
+
+/* Cursor Spotlight (::before) & Diagonal Card Sheen (::after) */
+.camis-surface-card::before,
+.camis-hero-card::before,
+.camis-subcard::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  background: radial-gradient(
+    260px circle at var(--spot-x) var(--spot-y),
+    var(--tier-glow),
+    transparent 70%
+  );
+  z-index: 1;
+}
+
+.camis-surface-card::after,
+.camis-hero-card::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 25%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 75%
+  );
+  transform: translateX(-130%);
+  transition: transform 0.65s ease, opacity 0.2s ease;
+  z-index: 1;
+}
+
+/* Hover spotlight & sheen strictly on fine hover devices when cursorFx != false */
+@media (hover: hover) and (pointer: fine) {
+  html:not([data-cursor-fx="false"]) .camis-surface-card:hover::before,
+  html:not([data-cursor-fx="false"]) .camis-hero-card:hover::before,
+  html:not([data-cursor-fx="false"]) .camis-subcard:hover::before {
+    opacity: 0.52;
+  }
+
+  html:not([data-cursor-fx="false"]) .camis-surface-card:hover,
+  html:not([data-cursor-fx="false"]) .camis-hero-card:hover {
+    transform: translateY(-2px);
+  }
+
+  html:not([data-cursor-fx="false"]):is([data-tier="4"], [data-tier="5"]) .camis-surface-card:hover::after,
+  html:not([data-cursor-fx="false"]):is([data-tier="4"], [data-tier="5"]) .camis-hero-card:hover::after {
+    opacity: 1;
+    transform: translateX(130%);
+  }
+}
+
+/* Touch temporary glow on coarse pointers */
+@media (hover: none) and (pointer: coarse) {
+  .cursor-pet {
+    display: none !important;
+  }
+
+  html:not([data-cursor-fx="false"]) .camis-surface-card.is-touch-glow::before,
+  html:not([data-cursor-fx="false"]) .camis-subcard.is-touch-glow::before {
+    opacity: 0.55;
+  }
+}
+
+html[data-cursor-fx="false"] .camis-surface-card::before,
+html[data-cursor-fx="false"] .camis-hero-card::before,
+html[data-cursor-fx="false"] .camis-subcard::before,
+html[data-cursor-fx="false"] .camis-surface-card::after,
+html[data-cursor-fx="false"] .camis-hero-card::after {
+  display: none !important;
+}
+
+/* Slot 3 Corner Crest Watermark */
+.camis-card-crest {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  z-index: 0;
+}
+
+/* HUD Pulse & Floating XP Animations */
+.camis-hud-pulse {
+  animation: camisHudPulse 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes camisHudPulse {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.camis-float-xp {
+  animation: camisFloatUp 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes camisFloatUp {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.9);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-42px) scale(0.96);
+  }
+}
+
+.camis-aura-spin {
+  animation: camisAuraSpin 10s linear infinite;
+}
+
+.camis-aura-spin-fast {
+  animation: camisAuraSpin 5.5s linear infinite;
+}
+
+@keyframes camisAuraSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ============================================================================
+   Static High-Contrast Fallback under prefers-reduced-motion: reduce
+   ============================================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .tier-foil-title,
+  .camis-hud-pulse,
+  .camis-float-xp,
+  .camis-aura-spin,
+  .camis-aura-spin-fast {
+    animation: none !important;
+  }
+
+  .cursor-pet,
+  .camis-surface-card::after,
+  .camis-hero-card::after {
+    display: none !important;
+  }
+
+  :where(button, a[href], [role="button"], .camis-touch) {
+    transition: none !important;
+  }
+
+  :where(button, a[href], [role="button"], .camis-touch):is(:active, .is-touch-pressed):not(:disabled) {
+    transform: none !important;
+    scale: none !important;
+    outline: 2.5px solid var(--accent);
+    outline-offset: 1px;
+    filter: brightness(0.95);
+  }
+
+  .dark :where(button, a[href], [role="button"], .camis-touch):is(:active, .is-touch-pressed):not(:disabled) {
+    filter: brightness(1.14);
+  }
 }

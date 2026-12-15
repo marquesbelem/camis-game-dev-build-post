@@ -8,7 +8,8 @@ Aplicação web **mobile-first** em **Next.js** para desenvolvedores transformar
 
 ## ✨ Principais Recursos
 
-- **100% Sem Chave de API (Sem IA externa)**: Todas as informações da publicação são extraídas diretamente dos dados reais do repositório público (`README.md`, manifestos, linguagens, árvore de arquivos e alterações recentes).
+- **100% Sem Chave de API (Sem IA externa)**: Todas as informações da publicação são extraídas diretamente dos dados reais do repositório público (`README*`, até 2 documentos Markdown suplementares como `ARCHITECTURE.md`, `ROADMAP.md`, `CHANGELOG.md`, `CONTRIBUTING.md` e `docs/*.md`, manifestos, linguagens, árvore de arquivos e alterações recentes).
+- **Preservação de Tom de Voz e Linguagem Original**: O motor analisa os documentos e arquivos do repositório para manter o registro (`Técnico & Formal`, `Direto & Objetivo` ou `Criativo & Conversacional`), a pessoa narrativa (`1ª pessoa singular`, `1ª pessoa plural` ou `impessoal`), a densidade de emojis (omitindo emojis decorativos em documentações sóbrias), os títulos de seção originais e o idioma predominante dos arquivos (com opção de alternância manual PT-BR/EN no cabeçalho).
 - **Suporte a GitHub e GitLab Públicos**:
   - Inspeciona manifestos de software web/backend (`package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`, `go.mod`) e **manifestos de jogos** (**Unity** `ProjectSettings/ProjectVersion.txt` e `Packages/manifest.json`, **Godot** `project.godot`, **Roblox Studio / Luau** `default.project.json`, **Phaser**, **Three.js**, **Scratch**).
   - **Modo alternativo automático contra limite de requisições** do GitHub: caso a API pública anônima atinja o limite, o backend consulta a página pública e arquivos brutos (`raw.githubusercontent.com`) sem precisar de chave.
@@ -18,8 +19,10 @@ Aplicação web **mobile-first** em **Next.js** para desenvolvedores transformar
   - **Pré-visualização com corte `"…ver mais"`**: mostra exatamente o que aparece antes da dobra no feed do LinkedIn (~180 caracteres).
   - **3 Focos instantâneos**: `Apresentação`, `Diário de Dev` e `Arquitetura Técnica`.
   - **Edição rápida e atalhos de cópia**: botões de 1 toque + atalhos de teclado **`Alt + 1`** (Publicação Curta) e **`Alt + 2`** (Publicação Completa), além de botão direto para abrir o LinkedIn.
+  - **Mídia do README pronta para colar**: extração de imagens reais do `README` com cópia direta para a área de transferência ou download para anexar na publicação do LinkedIn.
 - **Auditoria de SEO (0–100%)**: Avalia abertura, descrição, palavras-chave técnicas, evidências reais, tópicos/demonstração e etiquetas (hashtags), oferecendo dicas práticas para melhorar o repositório.
-- **Identidade Visual & Idiomas**:
+- **Identidade Visual, Gamificação & Idiomas**:
+  - **Progressão em 6 Tiers & Conquistas**: ganhe XP ao analisar repositórios, alternar focos e copiar publicações ou mídias, desbloqueando camadas visuais, paletas e cosméticos no Hub do Jogador.
   - **Tema Scratch Orange** com **Tema Claro** como padrão e alternador para **Tema Escuro**.
   - **Bilíngue PT-BR + EN** completo (interface, rodapé e geração das publicações).
   - **Efeitos sonoros opcionais** (kit suave desligado por padrão, com botão `🔊/🔇` persistido).
@@ -29,7 +32,7 @@ Aplicação web **mobile-first** em **Next.js** para desenvolvedores transformar
 ## 🛠️ Tecnologias & Arquitetura
 
 - **Frontend & Backend**: Next.js (App Router), React, TypeScript, Tailwind CSS
-- **Motor de Extração e SEO**: Módulos puros em `src/lib/repo-extractor/` e `src/lib/post-generator/`, documentados em `.agent/skills/repo-linkedin-seo/SKILL.md`
+- **Motor de Extração, Voz e SEO**: Módulos puros em `src/lib/repo-extractor/` e `src/lib/post-generator/` (incluindo `voice-profiler.ts`), documentados em `.agent/skills/repo-linkedin-seo/SKILL.md`
 - **Identidade da Marca**: Submódulo oficial em `.agent/skills/cami-brand-identity`
 - **Testes**: Vitest
 

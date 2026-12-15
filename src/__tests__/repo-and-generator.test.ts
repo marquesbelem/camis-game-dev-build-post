@@ -4,7 +4,11 @@ import { ptDictionary } from '@/i18n/pt';
 import { buildPostsFromAnalysis } from '@/lib/post-generator/generator';
 import { evaluateSeo } from '@/lib/post-generator/seo-scorer';
 import { pickBestRepoSummary } from '@/lib/post-generator/text-locale';
-import { parseReadmeContent } from '@/lib/repo-extractor/readme-parser';
+import { analyzeRepoVoice } from '@/lib/post-generator/voice-profiler';
+import {
+  parseReadmeContent,
+  selectSupplementaryDocPaths,
+} from '@/lib/repo-extractor/readme-parser';
 import { detectStackAndEngine } from '@/lib/repo-extractor/stack-detector';
 import { parseRepoUrl } from '@/lib/repo-extractor/url-parser';
 import type { RepoAnalysis } from '@/types/repo';
@@ -186,6 +190,133 @@ describe('buildPostsFromAnalysis & evaluateSeo', () => {
 
     expect(pickBestRepoSummary(mixedRepo, 'pt')).toContain('Identidade Visual');
     expect(pickBestRepoSummary(mixedRepo, 'en')).toContain('Visual identity');
+  });
+
+  it('preserves formal/technical emoji-free tone and authorial headings', () => {
+    const md = `
+# Deterministic Engine
+
+## Architecture Overview
+This specification defines a deterministic pipeline with decoupled validation and modular abstraction layers.
+
+## Core Capabilities
+- Low-latency telemetry and concurrency control
+- Strict protocol validation for incoming payloads
+`;
+    const parsed = parseReadmeContent(md, 'deterministic-engine');
+    const voice = analyzeRepoVoice({
+      proseSamples: [parsed.proseSample],
+      sectionHeadings: parsed.sectionHeadings,
+      hasDocs: true,
+    });
+
+    expect(voice.dominantLocale).toBe('en');
+    expect(voice.tone).toBe('technical_formal');
+    expect(voice.emojiDensity).toBe('none');
+    expect(voice.perspective).toBe('impersonal');
+    expect(voice.architectureHeading).toBe('Architecture Overview');
+    expect(voice.featureHeading).toBe('Core Capabilities');
+
+    const repo: RepoAnalysis = {
+      ...sampleRepoNoReadme,
+      name: 'deterministic-engine',
+      cleanTitle: parsed.cleanTitle,
+      description: 'Deterministic validation pipeline and protocol engine.',
+      summaryParagraphs: parsed.summaryParagraphs,
+      features: parsed.features,
+      sectionHeadings: parsed.sectionHeadings,
+      hasReadme: true,
+      readmeLength: md.length,
+      voiceProfile: voice,
+    };
+
+    const bundle = buildPostsFromAnalysis(repo, 'en', 'technical');
+    expect(bundle.short.content).not.toMatch(/\p{Extended_Pictographic}/u);
+    expect(bundle.elaborated.content).not.toMatch(/\p{Extended_Pictographic}/u);
+    expect(bundle.elaborated.content).toContain('Architecture Overview:');
+    expect(bundle.elaborated.content).toContain('?');
+  });
+
+  it('detects 1st-person plural casual tone and preserves document language with respectRepoLocale', () => {
+    const ptMd = `
+# Aventura na Floresta
+
+## Sobre o jogo
+Nós criamos esse jogo incrível com muito carinho para ser super divertido! Nossa jornada de desenvolvimento trouxe mecânicas leves.
+
+## Funcionalidades
+- Sistema de diálogo ramificado e divertido
+- Trilha sonora dinâmica para cada fase
+`;
+    const parsedPt = parseReadmeContent(ptMd, 'aventura-na-floresta');
+    const voicePt = analyzeRepoVoice({
+      proseSamples: [parsedPt.proseSample],
+      sectionHeadings: parsedPt.sectionHeadings,
+      hasDocs: true,
+    });
+
+    expect(voicePt.dominantLocale).toBe('pt');
+    expect(voicePt.tone).toBe('casual_expressive');
+    expect(voicePt.perspective).toBe('first_plural');
+
+    const ptRepo: RepoAnalysis = {
+      ...sampleRepoNoReadme,
+      name: 'aventura-na-floresta',
+      cleanTitle: parsedPt.cleanTitle,
+      description: null,
+      summaryParagraphs: parsedPt.summaryParagraphs,
+      features: parsedPt.features,
+      sectionHeadings: parsedPt.sectionHeadings,
+      hasReadme: true,
+      readmeLength: ptMd.length,
+      voiceProfile: voicePt,
+    };
+
+    // Even when UI locale is 'en', respectRepoLocale keeps the post in Portuguese
+    const ptPreserved = buildPostsFromAnalysis(ptRepo, 'en', 'showcase', {
+      respectRepoLocale: true,
+    });
+    expect(ptPreserved.locale).toBe('pt');
+    expect(ptPreserved.short.content).toContain('Tecnologias:');
+    expect(ptPreserved.elaborated.content).toContain('Sobre o jogo:');
+
+    // And an English-only repo analyzed while UI locale is 'pt' stays in English
+    const enRepo: RepoAnalysis = {
+      ...sampleRepoNoReadme,
+      description: 'We built this fast CLI tool for automated project scaffolding and testing.',
+      summaryParagraphs: [
+        'We built this fast CLI tool for automated project scaffolding and testing across repositories.',
+      ],
+      hasReadme: true,
+      voiceProfile: analyzeRepoVoice({
+        proseSamples: [
+          'We built this fast CLI tool for automated project scaffolding and testing across repositories.',
+        ],
+        sectionHeadings: [],
+        hasDocs: true,
+      }),
+    };
+    const enPreserved = buildPostsFromAnalysis(enRepo, 'pt', 'showcase', {
+      respectRepoLocale: true,
+    });
+    expect(enPreserved.locale).toBe('en');
+    expect(enPreserved.short.content).toContain('Stack:');
+  });
+
+  it('selects relevant supplementary docs and excludes license/conduct boilerplate', () => {
+    const selected = selectSupplementaryDocPaths(
+      [
+        'README.md',
+        'LICENSE.md',
+        'CODE_OF_CONDUCT.md',
+        'docs/architecture.md',
+        'CONTRIBUTING.md',
+        'README.pt-BR.md',
+        'node_modules/pkg/README.md',
+      ],
+      'README.md'
+    );
+    expect(selected).toEqual(['README.pt-BR.md', 'docs/architecture.md']);
   });
 });
 

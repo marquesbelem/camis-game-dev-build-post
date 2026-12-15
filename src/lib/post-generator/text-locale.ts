@@ -44,3 +44,59 @@ export function pickBestRepoSummary(
   const matched = candidates.find((text) => detectTextLocale(text) === preferredLocale);
   return matched ?? candidates[0];
 }
+
+export function pickRepoParagraphsForLocale(
+  analysis: Pick<RepoAnalysis, 'description' | 'summaryParagraphs'>,
+  preferredLocale: Locale
+): string[] {
+  const rawCandidates: string[] = [];
+  if (analysis.description && analysis.description.trim().length >= 12) {
+    rawCandidates.push(analysis.description.trim());
+  }
+  for (const paragraph of analysis.summaryParagraphs) {
+    const clean = paragraph.trim();
+    if (clean.length >= 20 && !rawCandidates.includes(clean)) {
+      rawCandidates.push(clean);
+    }
+  }
+
+  if (rawCandidates.length === 0) return [];
+
+  const matched = rawCandidates.filter((text) => detectTextLocale(text) === preferredLocale);
+  const neutral = rawCandidates.filter((text) => detectTextLocale(text) === 'unknown');
+  const others = rawCandidates.filter(
+    (text) => detectTextLocale(text) !== preferredLocale && detectTextLocale(text) !== 'unknown'
+  );
+
+  return [...matched, ...neutral, ...others];
+}
+
+export function resolveEffectiveLocale(
+  analysis: RepoAnalysis,
+  requestedLocale?: Locale,
+  respectRepoLocale = false
+): Locale {
+  const dominant = analysis.voiceProfile?.dominantLocale ?? 'unknown';
+
+  if (!requestedLocale) {
+    return dominant !== 'unknown' ? dominant : 'pt';
+  }
+
+  if (!respectRepoLocale) {
+    return requestedLocale;
+  }
+
+  // If the repository has prose/features explicitly in the requested locale (e.g. bilingual README),
+  // honor the requested locale; otherwise preserve the repository's dominant document language.
+  const hasContentInRequested = [
+    analysis.description ?? '',
+    ...analysis.summaryParagraphs,
+    ...analysis.features,
+  ].some((text) => text.trim().length >= 15 && detectTextLocale(text) === requestedLocale);
+
+  if (hasContentInRequested) {
+    return requestedLocale;
+  }
+
+  return dominant !== 'unknown' ? dominant : requestedLocale;
+}
