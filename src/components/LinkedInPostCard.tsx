@@ -173,6 +173,10 @@ export function LinkedInPostCard({
                 <img
                   src={`/api/image-proxy?url=${encodeURIComponent(activeImage.url)}`}
                   alt={activeImage.alt}
+                  width={640}
+                  height={288}
+                  loading="lazy"
+                  decoding="async"
                   onError={() =>
                     setFailedUrls((prev) => ({
                       ...prev,
@@ -249,6 +253,10 @@ export function LinkedInPostCard({
                     <img
                       src={`/api/image-proxy?url=${encodeURIComponent(img.url)}`}
                       alt={img.alt}
+                      width={48}
+                      height={48}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover"
                     />
                   </button>

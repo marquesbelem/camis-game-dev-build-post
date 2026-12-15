@@ -276,6 +276,8 @@ export function PlayerHubModal() {
                     <img
                       src={activeTierSymbol}
                       alt=""
+                      width={24}
+                      height={24}
                       aria-hidden="true"
                       className="absolute -bottom-1 -right-1 h-6 w-6 rounded-full bg-white p-0.5 shadow dark:bg-slate-900"
                     />
@@ -556,7 +558,7 @@ export function PlayerHubModal() {
                           }}
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={sym} alt="" className="h-5 w-5 object-contain" />
+                          <img src={sym} alt="" width={20} height={20} className="h-5 w-5 object-contain" />
                         </span>
                         <div>
                           <p className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -671,6 +673,8 @@ export function PlayerHubModal() {
                               <img
                                 src={ach.icon}
                                 alt=""
+                                width={32}
+                                height={32}
                                 className="h-8 w-8 shrink-0 rounded-xl bg-slate-100 p-1 object-contain dark:bg-slate-800"
                               />
                               <div className="min-w-0 flex-1">

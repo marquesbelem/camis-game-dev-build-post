@@ -295,7 +295,7 @@ export function VisualProgressionLayer() {
               <span>{t.gamification.hud.xpGain.replace('{xp}', String(pill.amount))}</span>
               {state.cursorFx && pill.celebrationRank >= 1 && (
                 /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={pill.symbolUrl} alt="" className="h-3.5 w-3.5 object-contain" />
+                <img src={pill.symbolUrl} alt="" width={14} height={14} className="h-3.5 w-3.5 object-contain" />
               )}
             </div>
           ))}

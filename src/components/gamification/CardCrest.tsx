@@ -21,6 +21,8 @@ export function CardCrest() {
     <img
       src={src}
       alt=""
+      width={160}
+      height={160}
       aria-hidden="true"
       className={`camis-card-crest pointer-events-none select-none ${
         crest.rank === 2 ? 'opacity-20 dark:opacity-25' : 'opacity-15 dark:opacity-20'

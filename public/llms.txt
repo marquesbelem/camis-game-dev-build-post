@@ -1,0 +1,9 @@
+﻿# RepoPost
+
+> Aplicação web que transforma repositórios públicos do GitHub e GitLab em duas opções de publicação para o LinkedIn (curta e completa) com SEO, de forma determinística e sem chaves de API.
+
+## Recursos
+- Análise de repositórios públicos (README, manifestos, linguagens, árvore de arquivos).
+- Foco da publicação: Apresentação, Diário de Dev e Arquitetura Técnica.
+- Auditoria de SEO da publicação (0–100%).
+- Interface bilíngue PT-BR e EN.

@@ -1,4 +1,4 @@
-![RepoPost </dev> — Do Repositório para o LinkedIn com SEO](./public/brand/repopost-banner.png)
+﻿![RepoPost </dev> — Do Repositório para o LinkedIn com SEO](./public/brand/repopost-banner.jpg)
 
 # RepoPost `</dev>` — Do Repositório para o LinkedIn com SEO
 
