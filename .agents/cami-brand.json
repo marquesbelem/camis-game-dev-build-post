@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "skillPath": ".agents/plugins/cami-brand-identity",
-  "appliedCommit": "aca72a9d4a9105aef3e4c68e99c805ca458db705",
-  "appliedAt": "2026-12-15T15:19:17Z",
+  "appliedCommit": "375a6ed554970f65a5a2ca5f3b2f36a679d49bce",
+  "appliedAt": "2026-12-16T22:56:58Z",
   "stack": "nextjs-tailwind",
   "decisions": {
     "theme": "scratch-orange",
@@ -17,8 +17,16 @@
       "bossCombo": false,
       "dailyCards": false,
       "mascotCampfire": false,
-      "ioHorde": false
-    }
+      "ioHorde": false,
+      "dailyGoalCards": false
+    },
+    "colorMode": "light-and-dark",
+    "language": "bilingual",
+    "bookShelves": false,
+    "xpCurve": "standard",
+    "tierVisualScope": "global-progressive-t0",
+    "gamificationPalette": "solar-orange",
+    "paletteSwitcher": true
   },
   "mappedFiles": {
     "tokens": "src/app/globals.css",
@@ -27,7 +35,14 @@
     "avatarCard": "src/components/gamification/PlayerHubModal.tsx",
     "gamificationEngine": "src/lib/gamification/progression-engine.ts",
     "i18n": "src/i18n/pt.ts",
-    "footer": "src/components/FooterBrand.tsx"
+    "footer": "src/components/FooterBrand.tsx",
+    "cardGuildSupport": "src/components/GuildSupportCard.tsx",
+    "cardInsufficientRepo": "src/components/InsufficientRepoNoticeCard.tsx",
+    "cardLinkedInPost": "src/components/LinkedInPostCard.tsx",
+    "cardRepoInput": "src/components/RepoInputCard.tsx",
+    "cardRepoInsights": "src/components/RepoInsightsAndSeoBar.tsx",
+    "cardCrest": "src/components/gamification/CardCrest.tsx",
+    "cardTierUpModal": "src/components/gamification/TierUpModal.tsx"
   },
   "motionUpdatedAt": "2026-12-15T15:19:17Z"
 }
