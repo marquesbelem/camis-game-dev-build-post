@@ -40,14 +40,14 @@ Esta skill define a arquitetura, heurísticas e regras de copywriting técnico u
   2. `GET /repos/{owner}/{repo}/languages`.
   3. `GET /repos/{owner}/{repo}/commits?per_page=5`.
   4. `GET /repos/{owner}/{repo}/git/trees/{default_branch}?recursive=1` (até 250 caminhos relevantes para detectar manifestos e estrutura).
-  5. `GET https://raw.githubusercontent.com/{owner}/{repo}/{branch}/README.md` (com fallback para `readme.md`, `README.pt-BR.md`, etc.) + até 2 documentos Markdown suplementares relevantes (`README.*`, `ARCHITECTURE.md`, `OVERVIEW.md`, `DESIGN.md`, `ROADMAP.md`, `CHANGELOG.md`, `CONTRIBUTING.md` ou `docs/*.md`, ignorando `LICENSE*`, `CODE_OF_CONDUCT*` e `SECURITY*`) + manifestos detectados (`package.json`, `pyproject.toml`, `Cargo.toml`, etc., aproveitando também o campo `description` como fallback).
+  5. `GET https://raw.githubusercontent.com/{owner}/{repo}/{branch}/README.md` (com fallback para `readme.md`, `README.pt-BR.md`, etc.) + até 4 documentos Markdown suplementares relevantes (`README.*`, `ARCHITECTURE.md`, `OVERVIEW.md`, `DESIGN.md`, `ROADMAP.md`, `CHANGELOG.md`, `CONTRIBUTING.md` ou `docs/*.md`, ignorando `LICENSE*`, `CODE_OF_CONDUCT*` e `SECURITY*`, com deduplicação semântica de trechos parecidos) + manifestos detectados (`package.json`, `pyproject.toml`, `Cargo.toml`, etc., aproveitando também o campo `description` como fallback).
 - **GitHub (Fallback Automático contra Rate-Limit `403`/`429`)**:
   1. Busca a página HTML pública `https://github.com/{owner}/{repo}` para confirmar visibilidade pública, extrair `<meta property="og:description">`, tópicos e título.
   2. Tenta baixar `README.md` e manifestos comuns (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `ProjectSettings/ProjectVersion.txt`, `project.godot`, `default.project.json`) diretamente via `raw.githubusercontent.com` nas branches `main` e `master`.
   3. Sinaliza `fetchedViaFallback: true` para transparência na UI.
 - **GitLab**:
   1. `GET /api/v4/projects/{encodedPath}` (valida `visibility === 'public'`).
-  2. `/languages`, `/repository/tree?recursive=true&per_page=100`, `/repository/commits?per_page=5` e `raw` de `README.md`, até 2 documentos `.md` suplementares e manifestos.
+  2. `/languages`, `/repository/tree?recursive=true&per_page=100`, `/repository/commits?per_page=5` e `raw` de `README.md`, até 4 documentos `.md` suplementares (deduplicando trechos parecidos) e manifestos.
 
 ### 2.3 Limpeza do README e Documentos (`readme-parser.ts`)
 - Remove badges (`shields.io`, links com imagem), tags HTML decorativas e blocos de código extensos.

@@ -307,20 +307,53 @@ Nós criamos esse jogo incrível com muito carinho para ser super divertido! Nos
     expect(enPreserved.short.content).toContain('Stack:');
   });
 
-  it('selects relevant supplementary docs and excludes license/conduct boilerplate', () => {
+  it('selects up to 4 relevant supplementary docs and excludes license/conduct boilerplate', () => {
     const selected = selectSupplementaryDocPaths(
       [
         'README.md',
         'LICENSE.md',
         'CODE_OF_CONDUCT.md',
         'docs/architecture.md',
+        'docs/gameplay.md',
+        'ROADMAP.md',
         'CONTRIBUTING.md',
         'README.pt-BR.md',
         'node_modules/pkg/README.md',
       ],
       'README.md'
     );
-    expect(selected).toEqual(['README.pt-BR.md', 'docs/architecture.md']);
+    expect(selected).toEqual([
+      'README.pt-BR.md',
+      'ROADMAP.md',
+      'docs/gameplay.md',
+      'docs/architecture.md',
+    ]);
+  });
+
+  it('deduplicates near-duplicate paragraphs and features across multiple supplementary docs', () => {
+    const repoWithNearDuplicates: RepoAnalysis = {
+      ...sampleRepoNoReadme,
+      hasReadme: true,
+      description: null,
+      summaryParagraphs: [
+        'Aplicação web para transformar repositórios públicos em publicações prontas para o LinkedIn sem chaves de API.',
+        'Aplicação web para transformar repositórios públicos em publicações prontas para o LinkedIn sem chaves de API e modelos externos.',
+        'O motor preserva a voz original do projeto e extrai imagens reais da documentação.',
+      ],
+      features: [
+        'Cópia em 1 toque e visualização clara da dobra para publicar rápido no celular.',
+        'Cópia em 1 toque e visualização clara da dobra para publicar rápido no celular via atalhos.',
+        'Suporte bilíngue PT-BR e EN com auditoria de SEO integrada.',
+      ],
+    };
+
+    const bundle = buildPostsFromAnalysis(repoWithNearDuplicates, 'pt', 'showcase');
+    const occurrences =
+      bundle.elaborated.content.match(/Cópia em 1 toque e visualização clara da dobra/g) ?? [];
+    expect(occurrences).toHaveLength(1);
+    const summaryOccurrences =
+      bundle.elaborated.content.match(/transformar repositórios públicos em publicações prontas/g) ?? [];
+    expect(summaryOccurrences).toHaveLength(1);
   });
 
   it('flags completely empty or initial-commit-only repos as insufficient and returns actionable tips', () => {

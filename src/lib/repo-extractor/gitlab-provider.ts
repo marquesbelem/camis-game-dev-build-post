@@ -1,4 +1,5 @@
 import type { ParsedRepoUrl, RepoAnalysis, RepoCommitSummary } from '@/types/repo';
+import { areNearDuplicateParagraphs } from '@/lib/post-generator/text-locale';
 import { analyzeRepoVoice } from '@/lib/post-generator/voice-profiler';
 import { RepoExtractionError } from './github-provider';
 import {
@@ -192,17 +193,26 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
     if (parsedSupp.proseSample) proseSamples.push(parsedSupp.proseSample);
     blockedSnippets += parsedSupp.blockedSnippets;
     for (const p of parsedSupp.summaryParagraphs) {
-      if (mergedSummaries.length < 6 && !mergedSummaries.includes(p)) {
+      if (
+        mergedSummaries.length < 8 &&
+        !mergedSummaries.some((existing) => areNearDuplicateParagraphs(existing, p))
+      ) {
         mergedSummaries.push(p);
       }
     }
     for (const f of parsedSupp.features) {
-      if (mergedFeatures.length < 12 && !mergedFeatures.includes(f)) {
+      if (
+        mergedFeatures.length < 12 &&
+        !mergedFeatures.some((existing) => areNearDuplicateParagraphs(existing, f))
+      ) {
         mergedFeatures.push(f);
       }
     }
     for (const h of parsedSupp.sectionHeadings) {
-      if (mergedHeadings.length < 8 && !mergedHeadings.includes(h)) {
+      if (
+        mergedHeadings.length < 8 &&
+        !mergedHeadings.some((existing) => existing.toLowerCase() === h.toLowerCase())
+      ) {
         mergedHeadings.push(h);
       }
     }

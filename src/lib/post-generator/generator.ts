@@ -156,7 +156,12 @@ function selectFeaturesForAngle(
   angle: PostAngle,
   maxItems: number
 ): string[] {
-  const clean = features.filter((f) => !isSetupOrInstructionProse(f, true));
+  const clean: string[] = [];
+  for (const raw of features) {
+    if (isSetupOrInstructionProse(raw, true)) continue;
+    if (clean.some((existing) => areNearDuplicateParagraphs(existing, raw))) continue;
+    clean.push(raw);
+  }
   if (clean.length <= 1) return clean.slice(0, maxItems);
 
   const scored = clean.map((text, index) => {

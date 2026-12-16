@@ -638,5 +638,5 @@ export function selectSupplementaryDocPaths(
     return a.length - b.length;
   });
 
-  return candidates.slice(0, 2);
+  return candidates.slice(0, 4);
 }
