@@ -1,4 +1,11 @@
 import type { RepoImageItem, RepoPlatform } from '@/types/repo';
+import {
+  REMOVED_CODE_SENTINEL,
+  isSafeInlineToken,
+  sanitizeItem,
+  sanitizeProse,
+  stripCodeAndActiveContent,
+} from '@/lib/security/content-safety';
 
 export interface ReadmeImageContext {
   platform: RepoPlatform;
@@ -15,6 +22,8 @@ export interface ParsedReadmeResult {
   proseSample: string;
   detectedDemoUrl: string | null;
   images: RepoImageItem[];
+  /** Blocos de código, comandos e trechos suspeitos descartados durante a leitura. */
+  blockedSnippets: number;
 }
 
 const BOILERPLATE_PATTERNS = [
@@ -64,7 +73,9 @@ function stripInlineMarkdown(text: string): string {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // remove markdown images
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // keep anchor text
     .replace(/<[^>]+>/g, ' ') // strip HTML tags
-    .replace(/`([^`]+)`/g, '$1') // unwrap inline code
+    .replace(/`([^`]+)`/g, (_m, inner: string) =>
+      isSafeInlineToken(inner) ? inner : ` ${REMOVED_CODE_SENTINEL} `
+    ) // mantém só termos técnicos inofensivos; comandos/código inline viram marcador e são descartados
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/__([^_]+)__/g, '$1')
     .replace(/\*([^*]+)\*/g, '$1')
@@ -208,7 +219,7 @@ function extractReadmeImages(
   repoName: string,
   context?: ReadmeImageContext
 ): RepoImageItem[] {
-  const withoutCodeBlocks = rawMarkdown.replace(/```[\s\S]*?```/g, '\n');
+  const withoutCodeBlocks = stripCodeAndActiveContent(rawMarkdown).text;
   const results: RepoImageItem[] = [];
   const seenUrls = new Set<string>();
 
@@ -267,15 +278,18 @@ export function parseReadmeContent(
       proseSample: '',
       detectedDemoUrl: null,
       images: [],
+      blockedSnippets: 0,
     };
   }
 
   const detectedDemoUrl = detectDemoUrlFromMarkdown(rawMarkdown);
   const images = extractReadmeImages(rawMarkdown, repoName, imageContext);
 
-  // Remove fenced code blocks before line-by-line parsing
-  const withoutCodeBlocks = rawMarkdown.replace(/```[\s\S]*?```/g, '\n');
-  const lines = withoutCodeBlocks.split(/\r?\n/);
+  // Remove blocos de código, HTML ativo e comentários antes da leitura linha a linha.
+  // Nada disso é executado; apenas é descartado para nunca chegar ao conteúdo do post.
+  const stripped = stripCodeAndActiveContent(rawMarkdown);
+  let blockedSnippets = stripped.removedBlocks;
+  const lines = stripped.text.split(/\r?\n/);
 
   let cleanTitle = '';
   const summaryParagraphs: string[] = [];
@@ -305,20 +319,41 @@ export function parseReadmeContent(
     if (BOILERPLATE_PATTERNS.some((rx) => rx.test(joined))) return;
     if (/^[-=*_]{3,}$/.test(joined)) return;
     if (!IGNORE_SECTION_HINTS.test(currentHeading)) {
-      pushProse(joined);
+      const safe = sanitizeProse(joined);
+      blockedSnippets += safe.removed;
+      if (!safe.text || safe.text.length < 35) return;
+      pushProse(safe.text);
       if (summaryParagraphs.length < 4) {
-        summaryParagraphs.push(joined);
+        summaryParagraphs.push(safe.text);
       }
     }
   };
+
+  let previousLineBlank = true;
+  let inIndentedCodeBlock = false;
+  let inListContext = false;
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
 
     if (!trimmed) {
       flushParagraph();
+      previousLineBlank = true;
       continue;
     }
+
+    // Bloco de código indentado (4 espaços/tab após linha em branco, fora de listas): descartado.
+    if (/^(?: {4,}|\t)/.test(rawLine) && (inIndentedCodeBlock || (previousLineBlank && !inListContext))) {
+      if (!inIndentedCodeBlock) {
+        flushParagraph();
+        blockedSnippets += 1;
+      }
+      inIndentedCodeBlock = true;
+      previousLineBlank = false;
+      continue;
+    }
+    inIndentedCodeBlock = false;
+    previousLineBlank = false;
 
     // Skip pure badge lines or HTML comments
     if (
@@ -334,8 +369,12 @@ export function parseReadmeContent(
     const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
     if (headingMatch) {
       flushParagraph();
+      inListContext = false;
       const level = headingMatch[1].length;
-      const headingText = stripInlineMarkdown(headingMatch[2]);
+      const rawHeadingText = stripInlineMarkdown(headingMatch[2]);
+      const safeHeading = sanitizeItem(rawHeadingText, 100);
+      if (rawHeadingText && !safeHeading.text) blockedSnippets += 1;
+      const headingText = safeHeading.text ?? '';
       if (level === 1 && !cleanTitle && headingText) {
         cleanTitle = headingText;
       } else if (
@@ -350,7 +389,7 @@ export function parseReadmeContent(
         sectionHeadings.push(headingText);
         pushProse(headingText);
       }
-      currentHeading = headingText;
+      currentHeading = headingText || rawHeadingText;
       continue;
     }
 
@@ -358,7 +397,14 @@ export function parseReadmeContent(
     const listMatch = trimmed.match(/^(?:[-*+•]|\d+[.)])\s+(.+)$/);
     if (listMatch) {
       flushParagraph();
-      const cleanItem = stripInlineMarkdown(listMatch[1]);
+      inListContext = true;
+      const strippedItem = stripInlineMarkdown(listMatch[1]);
+      const safeItem = sanitizeItem(strippedItem);
+      if (strippedItem && !safeItem.text) {
+        blockedSnippets += 1;
+        continue;
+      }
+      const cleanItem = safeItem.text ?? '';
       if (
         cleanItem.length >= 12 &&
         cleanItem.length <= 220 &&
@@ -376,6 +422,7 @@ export function parseReadmeContent(
     }
 
     // Regular text line
+    if (!/^(?: {2,}|\t)/.test(rawLine)) inListContext = false;
     paragraphBuffer.push(trimmed);
   }
 
@@ -391,6 +438,7 @@ export function parseReadmeContent(
     proseSample: proseChunks.join('\n').trim(),
     detectedDemoUrl,
     images,
+    blockedSnippets,
   };
 }
 
@@ -403,7 +451,8 @@ export function extractManifestDescription(inputs: {
     try {
       const pkg = JSON.parse(inputs.packageJsonRaw) as { description?: unknown };
       if (typeof pkg.description === 'string' && pkg.description.trim().length >= 8) {
-        return pkg.description.trim();
+        const safe = sanitizeProse(pkg.description.trim(), 400).text;
+        if (safe && safe.length >= 8) return safe;
       }
     } catch {
       // ignore invalid JSON
@@ -414,7 +463,8 @@ export function extractManifestDescription(inputs: {
     if (!tomlRaw) continue;
     const match = tomlRaw.match(/^\s*description\s*=\s*["']([^"'\n]+)["']/m);
     if (match && match[1].trim().length >= 8) {
-      return match[1].trim();
+      const safe = sanitizeProse(match[1].trim(), 400).text;
+      if (safe && safe.length >= 8) return safe;
     }
   }
 

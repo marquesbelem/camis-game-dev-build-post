@@ -207,6 +207,7 @@ async function extractGitHubViaFallback(parsed: ParsedRepoUrl): Promise<RepoAnal
     sectionHeadings: parsedReadme.sectionHeadings,
     sourceDocuments,
     voiceProfile,
+    securityFilteredCount: parsedReadme.blockedSnippets,
   };
 }
 
@@ -375,6 +376,7 @@ export async function extractGitHubRepository(parsed: ParsedRepoUrl): Promise<Re
   const mergedHeadings = [...parsedReadme.sectionHeadings];
   const proseSamples: string[] = [];
   if (parsedReadme.proseSample) proseSamples.push(parsedReadme.proseSample);
+  let blockedSnippets = parsedReadme.blockedSnippets;
 
   const sourceDocuments: string[] = [];
   if (readmeRes.pathUsed && readmeText.trim()) {
@@ -393,6 +395,7 @@ export async function extractGitHubRepository(parsed: ParsedRepoUrl): Promise<Re
       readmePath: suppRes.pathUsed,
     });
     if (parsedSupp.proseSample) proseSamples.push(parsedSupp.proseSample);
+    blockedSnippets += parsedSupp.blockedSnippets;
     for (const p of parsedSupp.summaryParagraphs) {
       if (mergedSummaries.length < 4 && !mergedSummaries.includes(p)) {
         mergedSummaries.push(p);
@@ -481,5 +484,6 @@ export async function extractGitHubRepository(parsed: ParsedRepoUrl): Promise<Re
     sectionHeadings: mergedHeadings,
     sourceDocuments,
     voiceProfile,
+    securityFilteredCount: blockedSnippets,
   };
 }

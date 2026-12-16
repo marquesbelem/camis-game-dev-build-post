@@ -21,14 +21,18 @@ Esta skill define a arquitetura, heurísticas e regras de copywriting técnico u
 4. **Preservação do Tom de Voz e Linguagem dos Documentos**:
    - Os posts gerados devem espelhar o registro/tom (`technical_formal`, `direct_pragmatic` ou `casual_expressive`), a pessoa narrativa (`1ª pessoa singular`, `1ª pessoa plural` ou `impessoal/institucional`), a densidade de marcadores visuais/emojis (sóbrio sem emojis vs. moderado/expressivo), o vocabulário autoral (títulos de seção e terminologia de domínio) e o idioma predominante nos documentos e arquivos do repositório (`README*`, documentos `.md` suplementares, descrições de manifestos e histórico de commits).
    - Nunca sobrescrever repositórios sóbrios e técnicos com clichês informais, nem remover a energia e personalidade de devlogs criativos ou indies.
+5. **Segurança Anti-Injection & Zero Execução**:
+   - O RepoPost nunca executa arquivos, scripts ou comandos lidos de repositórios (`child_process`, `eval`, `Function` não são utilizados).
+   - O `url-parser.ts` bloqueia tentativas de injeção de comandos/código/prompt no input, esquemas perigosos (`javascript:`, `data:`, `file:`), metacaracteres de shell, hosts de arquivos crus (`raw.githubusercontent.com`, `gist.github.com`, `codeload.github.com`) e links diretos para scripts, blobs ou downloads (`/blob/...`, `/raw/...`, `/-/blob/...`, `/-/raw/...`, extensões `.sh`, `.ps1`, `.py`, `.js`, `.exe`), retornando `SUSPICIOUS_INPUT` ou `FILE_LINK_NOT_ALLOWED`.
+   - O módulo `content-safety.ts` + `sanitize-analysis.ts` remove todos os blocos de código, comandos de terminal, scripts inline/em bloco, HTML ativo e tentativas de prompt injection (PT/EN) de `README`, documentos suplementares, descrições, manifestos e commits para que nunca apareçam nos posts gerados.
 
 ---
 
 ## 2. Pipeline de Extração (GitHub & GitLab)
 
 ### 2.1 Validação e Normalização (`url-parser.ts`)
-- Aceita URLs completas ou parciais com/sem `https://`, `.git`, `/tree/{branch}`, `/blob/...`, `/-/...`, query strings ou hashes.
-- Normaliza para `canonicalUrl`, `platform` (`github` | `gitlab`), `owner`, `repo` e `namespacePath`.
+- Aceita URLs completas ou parciais de repositórios com/sem `https://`, `.git` ou `/tree/{branch}`, normalizando para `canonicalUrl`, `platform` (`github` | `gitlab`), `owner`, `repo` e `namespacePath`.
+- Rejeita links diretos para arquivos, scripts, blobs ou downloads (`/blob/...`, `/raw/...`, `/archive/...`, `/releases/download/...`, `/-/blob/...`, `/-/raw/...`, `raw.githubusercontent.com`, `gist.github.com`) com `FILE_LINK_NOT_ALLOWED`, e rejeita payloads com comandos, código, metacaracteres ou esquemas perigosos com `SUSPICIOUS_INPUT`.
 
 ### 2.2 Coleta de Dados (`github-provider.ts` / `gitlab-provider.ts`)
 - **GitHub (Caminho Principal)**:

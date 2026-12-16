@@ -36,6 +36,10 @@ export const enDictionary: TranslationDictionary = {
     INVALID_URL: 'That URL looks invalid. Use a format like https://github.com/user/repo.',
     UNSUPPORTED_HOST: 'Currently we support public GitHub and GitLab repositories.',
     MISSING_REPO_PATH: 'Please include the full repository path (owner/project).',
+    SUSPICIOUS_INPUT:
+      'The link contains characters or commands that are not allowed. Paste only the repository address, like https://github.com/user/repo.',
+    FILE_LINK_NOT_ALLOWED:
+      'Direct links to files, scripts, or downloads are not accepted. Use the main repository page link (https://github.com/user/repo).',
     REPO_NOT_FOUND_OR_PRIVATE:
       'Repository not found or private. Make sure it is public and try again.',
     RATE_LIMITED:
@@ -54,6 +58,8 @@ export const enDictionary: TranslationDictionary = {
     starsLabel: 'stars',
     imagesFoundSingular: 'image in README',
     imagesFoundPlural: 'images in README',
+    securityFilteredSingular: 'command/code snippet ignored for safety',
+    securityFilteredPlural: 'command/code snippets ignored for safety',
     voiceTone: {
       technical_formal: 'Tone: Technical & Formal',
       direct_pragmatic: 'Tone: Direct & Pragmatic',

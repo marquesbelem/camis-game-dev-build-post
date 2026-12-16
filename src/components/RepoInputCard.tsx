@@ -4,6 +4,7 @@ import React from 'react';
 import { History, Link2, Loader2, Sparkles } from 'lucide-react';
 import { CardCrest } from '@/components/gamification/CardCrest';
 import { useAppPreferences } from '@/contexts/AppPreferencesContext';
+import { MAX_REPO_URL_LENGTH } from '@/lib/repo-extractor/url-parser';
 import type { RecentRepoItem } from '@/hooks/useRecentRepos';
 
 interface RepoInputCardProps {
@@ -52,6 +53,9 @@ export function RepoInputCard({
               value={url}
               onChange={(e) => onUrlChange(e.target.value)}
               placeholder={t.input.placeholder}
+              maxLength={MAX_REPO_URL_LENGTH}
+              autoComplete="off"
+              spellCheck={false}
               disabled={isLoading}
               className="w-full rounded-full border-2 border-orange-200 bg-orange-50/40 py-3.5 pl-12 pr-5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:bg-white focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-orange-400"
             />

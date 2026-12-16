@@ -15,6 +15,7 @@ import { useProgression } from '@/contexts/ProgressionContext';
 import { useRecentRepos } from '@/hooks/useRecentRepos';
 import { runViewTransition } from '@/lib/motion/view-transition';
 import { buildPostsFromAnalysis } from '@/lib/post-generator/generator';
+import { parseRepoUrl } from '@/lib/repo-extractor/url-parser';
 import {
   getInsufficientContentTips,
   hasSufficientContentForPosts,
@@ -65,6 +66,13 @@ export default function HomePage() {
       const targetUrl = (overrideUrl ?? url).trim();
       if (!targetUrl) {
         setErrorCode('EMPTY_URL');
+        return;
+      }
+
+      // Validação local imediata (mesmas regras do servidor): bloqueia comandos, código e links diretos para scripts.
+      const localCheck = parseRepoUrl(targetUrl);
+      if (!localCheck.ok) {
+        setErrorCode(localCheck.errorCode);
         return;
       }
 

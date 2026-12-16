@@ -52,7 +52,13 @@ export interface ParsedRepoUrl {
 
 export interface ParsedRepoUrlError {
   ok: false;
-  errorCode: 'EMPTY_URL' | 'INVALID_URL' | 'UNSUPPORTED_HOST' | 'MISSING_REPO_PATH';
+  errorCode:
+    | 'EMPTY_URL'
+    | 'INVALID_URL'
+    | 'UNSUPPORTED_HOST'
+    | 'MISSING_REPO_PATH'
+    | 'SUSPICIOUS_INPUT'
+    | 'FILE_LINK_NOT_ALLOWED';
 }
 
 export interface RepoAnalysis {
@@ -85,6 +91,8 @@ export interface RepoAnalysis {
   sectionHeadings?: string[];
   sourceDocuments?: string[];
   voiceProfile?: RepoVoiceProfile;
+  /** Quantidade de trechos (comandos, código, tentativas de prompt injection) descartados por segurança. */
+  securityFilteredCount?: number;
 }
 
 export interface SeoCriterionResult {

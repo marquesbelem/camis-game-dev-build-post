@@ -10,6 +10,7 @@ import {
   Gamepad2,
   GitCommitHorizontal,
   Image as ImageIcon,
+  ShieldCheck,
   Star,
   TrendingUp,
 } from 'lucide-react';
@@ -109,6 +110,16 @@ export function RepoInsightsAndSeoBar({ analysis, seo }: RepoInsightsAndSeoBarPr
           {analysis.voiceProfile && (
             <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 dark:bg-slate-800">
               {t.insights.voiceTone[analysis.voiceProfile.tone]}
+            </span>
+          )}
+
+          {(analysis.securityFilteredCount ?? 0) > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {analysis.securityFilteredCount}{' '}
+              {analysis.securityFilteredCount === 1
+                ? t.insights.securityFilteredSingular
+                : t.insights.securityFilteredPlural}
             </span>
           )}
         </div>

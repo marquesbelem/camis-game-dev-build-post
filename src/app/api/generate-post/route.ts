@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { extractPublicRepository, RepoExtractionError } from '@/lib/repo-extractor';
+import { extractPublicRepository, parseRepoUrl, RepoExtractionError } from '@/lib/repo-extractor';
+import { MAX_REPO_URL_LENGTH } from '@/lib/repo-extractor/url-parser';
 import { buildPostsFromAnalysis } from '@/lib/post-generator/generator';
 import {
   getInsufficientContentTips,
@@ -24,6 +25,16 @@ export async function POST(request: Request) {
   if (!rawUrl) {
     return NextResponse.json({ errorCode: 'EMPTY_URL' }, { status: 400 });
   }
+  if (rawUrl.length > MAX_REPO_URL_LENGTH) {
+    return NextResponse.json({ errorCode: 'SUSPICIOUS_INPUT' }, { status: 400 });
+  }
+
+  // Validação estrita do link (anti-injeção de comando/código e anti-link direto para scripts)
+  // antes de qualquer requisição de rede.
+  const parsedUrl = parseRepoUrl(rawUrl);
+  if (!parsedUrl.ok) {
+    return NextResponse.json({ errorCode: parsedUrl.errorCode }, { status: 400 });
+  }
 
   const locale: Locale = body.locale === 'en' ? 'en' : 'pt';
   const angle: PostAngle =
@@ -31,7 +42,7 @@ export async function POST(request: Request) {
   const respectRepoLocale = body.respectRepoLocale !== false;
 
   try {
-    const analysis = await extractPublicRepository(rawUrl);
+    const analysis = await extractPublicRepository(parsedUrl.canonicalUrl);
     if (!hasSufficientContentForPosts(analysis)) {
       return NextResponse.json(
         {

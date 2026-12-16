@@ -1,4 +1,5 @@
 import type { RepoAnalysis } from '@/types/repo';
+import { sanitizeRepoAnalysis } from '@/lib/security/sanitize-analysis';
 import { extractGitHubRepository, RepoExtractionError } from './github-provider';
 import { extractGitLabRepository } from './gitlab-provider';
 import { parseRepoUrl } from './url-parser';
@@ -14,9 +15,11 @@ export async function extractPublicRepository(rawUrl: string): Promise<RepoAnaly
     throw new RepoExtractionError('INVALID_URL', `Invalid repository URL: ${parsed.errorCode}`);
   }
 
-  if (parsed.platform === 'github') {
-    return extractGitHubRepository(parsed);
-  }
+  const analysis =
+    parsed.platform === 'github'
+      ? await extractGitHubRepository(parsed)
+      : await extractGitLabRepository(parsed);
 
-  return extractGitLabRepository(parsed);
+  // Barreira final: nenhum comando, código ou prompt injection sai da camada de extração.
+  return sanitizeRepoAnalysis(analysis);
 }

@@ -170,6 +170,7 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
   const mergedHeadings = [...parsedReadme.sectionHeadings];
   const proseSamples: string[] = [];
   if (parsedReadme.proseSample) proseSamples.push(parsedReadme.proseSample);
+  let blockedSnippets = parsedReadme.blockedSnippets;
 
   const sourceDocuments: string[] = [];
   if (readmeText && readmeText.trim()) {
@@ -189,6 +190,7 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
       readmePath: docPath,
     });
     if (parsedSupp.proseSample) proseSamples.push(parsedSupp.proseSample);
+    blockedSnippets += parsedSupp.blockedSnippets;
     for (const p of parsedSupp.summaryParagraphs) {
       if (mergedSummaries.length < 4 && !mergedSummaries.includes(p)) {
         mergedSummaries.push(p);
@@ -269,5 +271,6 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
     sectionHeadings: mergedHeadings,
     sourceDocuments,
     voiceProfile,
+    securityFilteredCount: blockedSnippets,
   };
 }

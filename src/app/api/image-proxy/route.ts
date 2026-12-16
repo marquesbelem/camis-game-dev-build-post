@@ -78,6 +78,10 @@ export async function GET(request: Request) {
       headers: {
         'Content-Type': contentType,
         'Cache-Control': 'public, max-age=3600',
+        // Impede que imagens maliciosas (ex.: SVG com <script>) executem código na origem do app.
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        'Content-Disposition': 'inline',
       },
     });
   } catch {

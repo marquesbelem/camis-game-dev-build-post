@@ -34,6 +34,10 @@ export const ptDictionary = {
     INVALID_URL: 'Esse link não parece válido. Use o formato https://github.com/usuario/repo.',
     UNSUPPORTED_HOST: 'No momento suportamos repositórios públicos do GitHub e GitLab.',
     MISSING_REPO_PATH: 'Informe o caminho completo do repositório (usuário/projeto).',
+    SUSPICIOUS_INPUT:
+      'O link contém caracteres ou comandos não permitidos. Cole apenas o endereço do repositório, como https://github.com/usuario/repo.',
+    FILE_LINK_NOT_ALLOWED:
+      'Links diretos para arquivos, scripts ou downloads não são aceitos. Use o link da página principal do repositório (https://github.com/usuario/repo).',
     REPO_NOT_FOUND_OR_PRIVATE:
       'Repositório não encontrado ou privado. Verifique se o projeto está público e tente novamente.',
     RATE_LIMITED:
@@ -52,6 +56,8 @@ export const ptDictionary = {
     starsLabel: 'estrelas',
     imagesFoundSingular: 'imagem no README',
     imagesFoundPlural: 'imagens no README',
+    securityFilteredSingular: 'trecho com comando/código ignorado por segurança',
+    securityFilteredPlural: 'trechos com comandos/código ignorados por segurança',
     voiceTone: {
       technical_formal: 'Tom: Técnico & Formal',
       direct_pragmatic: 'Tom: Direto & Objetivo',

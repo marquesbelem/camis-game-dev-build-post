@@ -10,10 +10,18 @@ export function hasSufficientContentForPosts(analysis: RepoAnalysis): boolean {
   const hasMeaningfulDescription = Boolean(
     analysis.description && analysis.description.trim().length >= 15
   );
+  const hasCleanReadmeProse =
+    analysis.hasReadme &&
+    analysis.readmeLength >= 40 &&
+    !(
+      (analysis.securityFilteredCount ?? 0) > 0 &&
+      analysis.summaryParagraphs.length === 0 &&
+      analysis.features.length === 0
+    );
   const hasDocProse =
     analysis.summaryParagraphs.length > 0 ||
     analysis.features.length > 0 ||
-    (analysis.hasReadme && analysis.readmeLength >= 40);
+    hasCleanReadmeProse;
   const hasCodeOrStructure =
     analysis.techStack.length > 0 ||
     analysis.languages.length > 0 ||

@@ -76,7 +76,9 @@ export function detectStackAndEngine(input: StackDetectionInput): StackDetection
 
   if (hasUnityFiles) {
     gamedevSignals += 3;
-    const versionMatch = input.unityProjectVersionRaw?.match(/m_EditorVersion:\s*([^\s\r\n]+)/);
+    const versionMatch = input.unityProjectVersionRaw?.match(
+      /m_EditorVersion:\s*([0-9]{1,4}(?:\.[0-9A-Za-z]{1,8}){0,4})(?=\s|$)/
+    );
     gameEngine = versionMatch ? `Unity ${versionMatch[1]}` : 'Unity';
     addUnique(stack, gameEngine);
     addUnique(stack, 'C#');

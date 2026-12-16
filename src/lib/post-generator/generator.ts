@@ -8,6 +8,7 @@ import type {
   RepoVoiceProfile,
 } from '@/types/repo';
 import { evaluateSeo } from './seo-scorer';
+import { sanitizeRepoAnalysis } from '@/lib/security/sanitize-analysis';
 import {
   detectTextLocale,
   pickRepoParagraphsForLocale,
@@ -407,11 +408,14 @@ function finalizePost(variant: 'short' | 'elaborated', content: string, hashtags
 }
 
 export function buildPostsFromAnalysis(
-  analysis: RepoAnalysis,
+  rawAnalysis: RepoAnalysis,
   locale?: Locale,
   angle: PostAngle = 'showcase',
   options?: { respectRepoLocale?: boolean }
 ): GeneratedPostPair {
+  // Defesa em profundidade: mesmo que a análise venha de outra origem, nenhum comando,
+  // código ou tentativa de prompt injection é usado na montagem dos posts.
+  const analysis = sanitizeRepoAnalysis(rawAnalysis);
   const effectiveLocale = resolveEffectiveLocale(analysis, locale, options?.respectRepoLocale);
   const voice = resolveVoiceProfile(analysis);
   const paragraphs = pickRepoParagraphsForLocale(analysis, effectiveLocale);
