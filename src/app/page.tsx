@@ -183,7 +183,15 @@ export default function HomePage() {
             {t.hero.title}
           </h1>
           <p className="mt-2.5 text-sm font-medium leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
-            {t.hero.subtitle}
+            {t.hero.subtitle.split(/(GitHub|GitLab)/g).map((part, i) =>
+              part === 'GitHub' || part === 'GitLab' ? (
+                <span key={i} className="tier-foil-title font-bold">
+                  {part}
+                </span>
+              ) : (
+                part
+              )
+            )}
           </p>
         </section>
 
