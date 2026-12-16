@@ -96,13 +96,13 @@ Heurísticas determinísticas sobre `proseSamples`, `sectionHeadings`, `descript
 5. **CTA de Engajamento**:
    - Pergunta aberta relevante ao final (convidando feedback técnico, troca de experiências ou code review), além do link direto para o repositório (e demo, se houver).
 
-### 3.2 As 2 Opções Obrigatórias + 3 Ângulos
-- **Opção 1 — Post Curto (380 a 750 caracteres)**: Direto ao ponto, com hook completo sem corte de reticências (`<= 172` chars) e parágrafo de abertura integral (sem cortes no meio da frase).
-- **Opção 2 — Post Elaborado (até 2.800 caracteres)**: Exploração completa do produto com dados reais (Hook completo -> Visão & Proposta do Produto com múltiplos parágrafos ou síntese real -> Funcionalidades e Experiência do Produto com até 6 entregas -> Frentes/Pilares documentados, estrutura modular ou marcos no Git -> Stack até 7 itens -> Acesso ao Produto/Demo + Repositório + CTA focado no produto + Hashtags).
+### 3.2 As 2 Opções Obrigatórias + 3 Ângulos (Diferenciação Real por Público)
+- **Opção 1 — Post Curto**: Direto ao ponto, com hook completo sem corte de reticências (`<= 172` chars), parágrafo de abertura integral, chamada contextual por ângulo, 2 destaques selecionados para o público e CTA específico.
+- **Opção 2 — Post Elaborado (até 2.850 caracteres)**: Narrativa completa com dados reais (Hook -> Contexto/Proposta -> Entregas ranqueadas para o público -> Seção profunda específica do ângulo -> Stack -> Links priorizados por público -> CTA -> Hashtags).
 - **Ângulos**:
-  - `showcase`: Foco em produto final, experiência entregue, frentes exploradas e valor real.
-  - `devlog`: Foco em jornada de construção, evolução recente (commits) e aprendizados práticos.
-  - `technical`: Foco em arquitetura, escolhas de stack, organização modular e engenharia aplicada.
+  - `showcase` (**Apresentação**): Foco em atrair atenção para conhecer e testar o produto (para devs que não são vendedores). Prioriza ganchos de valor e curiosidade (sem jargão frio mesmo em docs formais), ranqueia entregas de produto/UX primeiro, coloca o link da demo/produto antes do repositório e convida ao teste prático.
+  - `devlog` (**Diário de Dev**): Meio-termo equilibrado (50/50) entre valor do produto e bastidores de código. Intercala entregas de produto e engenharia, traz marcos reais do Git em ambos os formatos e convida a comunidade para acompanhar a evolução.
+  - `technical` (**Arquitetura Técnica**): Foco profundo em engenharia, arquitetura, diretórios modulares, linguagens, parsers/protocolos/performance, stack estendida (até 8 itens), link do código-fonte primeiro e CTA voltado a trade-offs e code review.
 
 ### 3.3 Adaptação de Copywriting ao Tom de Voz e Linguagem Original
 1. **Idioma Efetivo**: Por padrão (`respectRepoLocale`), o idioma do post segue o idioma predominante dos documentos do repositório (`dominantLocale`), evitando posts bilíngues misturados; se o repositório for bilíngue (tiver conteúdo no idioma solicitado) ou o usuário alternar manualmente o idioma, o motor seleciona os parágrafos correspondentes.

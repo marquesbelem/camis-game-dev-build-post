@@ -402,7 +402,7 @@ export async function extractGitHubRepository(parsed: ParsedRepoUrl): Promise<Re
       }
     }
     for (const f of parsedSupp.features) {
-      if (mergedFeatures.length < 8 && !mergedFeatures.includes(f)) {
+      if (mergedFeatures.length < 12 && !mergedFeatures.includes(f)) {
         mergedFeatures.push(f);
       }
     }

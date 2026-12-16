@@ -139,7 +139,106 @@ function pickHookCandidate(
   return ensureCompleteSentence(formatWithEmoji(emoji, `${fallbackShortTitle}.`, voice));
 }
 
-function buildHashtags(analysis: RepoAnalysis, locale: Locale): string[] {
+const PRODUCT_VALUE_SIGNAL_REGEX =
+  /\b(produto|experi[êe]ncia|usu[áa]rio|jogador|pr[áa]tic[oa]|r[áa]pid[oa]|f[áa]cil|intuitiv|visual|interativ|engajamento|reten[çc][ãa]o|jogabilidade|gameplay|acessibilidade|gratuit[oa]|sem chave|zero-key|direto ao ponto|1 toque|copiar|download|mobile|tema|idioma|bil[íi]ngue|portf[óo]lio|product|user|player|experience|practical|fast|easy|intuitive|interactive|engagement|retention|gameplay|accessibility|free|one-click|copy|mobile|theme|bilingual|value|workflow|productivity|discovery|live|demo)\b/gi;
+
+const TECHNICAL_SIGNAL_REGEX =
+  /\b(arquitetura|m[óo]dulo|modular|pipeline|parser|sanitiza[çc][ãa]o|seguran[çc]a|anti-injection|determin[íi]stic[oa]|heur[íi]stica|estado|state machine|api|endpoint|fallback|rate-limit|cache|gpu|fps|shader|render|ssr|app router|typescript|vitest|playwright|teste|testes|schema|protocolo|concorr[êe]ncia|lat[êe]ncia|telemetria|manifesto|architecture|module|modular|pipeline|parser|sanitiz|security|deterministic|heuristic|state machine|api|endpoint|fallback|rate-limit|cache|gpu|fps|shader|render|typescript|vitest|playwright|test|schema|protocol|concurrency|latency|telemetry|manifest|decoupled|abstraction|benchmark|throughput)\b/gi;
+
+function scoreItemForAngle(text: string): { productScore: number; technicalScore: number } {
+  const productScore = (text.match(PRODUCT_VALUE_SIGNAL_REGEX) ?? []).length;
+  const technicalScore = (text.match(TECHNICAL_SIGNAL_REGEX) ?? []).length;
+  return { productScore, technicalScore };
+}
+
+function selectFeaturesForAngle(
+  features: string[],
+  angle: PostAngle,
+  maxItems: number
+): string[] {
+  const clean = features.filter((f) => !isSetupOrInstructionProse(f, true));
+  if (clean.length <= 1) return clean.slice(0, maxItems);
+
+  const scored = clean.map((text, index) => {
+    const { productScore, technicalScore } = scoreItemForAngle(text);
+    return { text, index, productScore, technicalScore };
+  });
+
+  if (angle === 'showcase') {
+    const sorted = [...scored].sort((a, b) => {
+      const diff = (b.productScore * 2 - b.technicalScore) - (a.productScore * 2 - a.technicalScore);
+      return diff !== 0 ? diff : a.index - b.index;
+    });
+    return sorted.slice(0, maxItems).map((item) => item.text);
+  }
+
+  if (angle === 'technical') {
+    const sorted = [...scored].sort((a, b) => {
+      const diff = (b.technicalScore * 2 - b.productScore) - (a.technicalScore * 2 - a.productScore);
+      return diff !== 0 ? diff : a.index - b.index;
+    });
+    return sorted.slice(0, maxItems).map((item) => item.text);
+  }
+
+  // devlog: 50/50 interleaved product value + engineering craft
+  const byProduct = [...scored].sort((a, b) => {
+    const diff = (b.productScore * 2 - b.technicalScore) - (a.productScore * 2 - a.technicalScore);
+    return diff !== 0 ? diff : a.index - b.index;
+  });
+  const byTechnical = [...scored].sort((a, b) => {
+    const diff = (b.technicalScore * 2 - b.productScore) - (a.technicalScore * 2 - a.productScore);
+    return diff !== 0 ? diff : a.index - b.index;
+  });
+
+  const blended: string[] = [];
+  let pIdx = 0;
+  let tIdx = 0;
+  while (blended.length < maxItems && (pIdx < byProduct.length || tIdx < byTechnical.length)) {
+    while (pIdx < byProduct.length && blended.includes(byProduct[pIdx].text)) pIdx++;
+    if (pIdx < byProduct.length && blended.length < maxItems) {
+      blended.push(byProduct[pIdx++].text);
+    }
+    while (tIdx < byTechnical.length && blended.includes(byTechnical[tIdx].text)) tIdx++;
+    if (tIdx < byTechnical.length && blended.length < maxItems) {
+      blended.push(byTechnical[tIdx++].text);
+    }
+  }
+  return blended;
+}
+
+function selectExtraParagraphsForAngle(
+  candidates: string[],
+  angle: PostAngle,
+  primaryParagraph: string
+): string[] {
+  const distinct: Array<{ text: string; index: number; productScore: number; technicalScore: number }> = [];
+  candidates.forEach((candidate, index) => {
+    if (
+      areNearDuplicateParagraphs(candidate, primaryParagraph) ||
+      distinct.some((existing) => areNearDuplicateParagraphs(candidate, existing.text))
+    ) {
+      return;
+    }
+    const { productScore, technicalScore } = scoreItemForAngle(candidate);
+    distinct.push({ text: candidate, index, productScore, technicalScore });
+  });
+
+  if (angle === 'showcase') {
+    distinct.sort((a, b) => {
+      const diff = (b.productScore * 2 - b.technicalScore) - (a.productScore * 2 - a.technicalScore);
+      return diff !== 0 ? diff : a.index - b.index;
+    });
+  } else if (angle === 'technical') {
+    distinct.sort((a, b) => {
+      const diff = (b.technicalScore * 2 - b.productScore) - (a.technicalScore * 2 - a.productScore);
+      return diff !== 0 ? diff : a.index - b.index;
+    });
+  }
+
+  return distinct.slice(0, 2).map((item) => selectCompleteSentences(item.text, 750));
+}
+
+function buildHashtags(analysis: RepoAnalysis, locale: Locale, angle: PostAngle): string[] {
   const tags: string[] = [];
   const addTag = (tag: string) => {
     if (!tag || tags.length >= 5) return;
@@ -148,18 +247,46 @@ function buildHashtags(analysis: RepoAnalysis, locale: Locale): string[] {
     }
   };
 
-  addTag(locale === 'pt' ? '#ComunidadeDev' : '#BuildInPublic');
+  const addTechTags = (limit: number) => {
+    let added = 0;
+    for (const tech of analysis.techStack) {
+      if (added >= limit || tags.length >= 5) break;
+      const lower = tech.toLowerCase();
+      const mapped =
+        TECH_HASHTAG_MAP[lower] ??
+        (lower.startsWith('unity') ? '#Unity3D' : undefined);
+      if (mapped && !tags.some((t) => t.toLowerCase() === mapped.toLowerCase())) {
+        addTag(mapped);
+        added += 1;
+      }
+    }
+  };
 
-  for (const tech of analysis.techStack) {
-    const lower = tech.toLowerCase();
-    const mapped =
-      TECH_HASHTAG_MAP[lower] ??
-      (lower.startsWith('unity') ? '#Unity3D' : undefined);
-    if (mapped) addTag(mapped);
-    if (tags.length >= 3) break;
+  const catTags = CATEGORY_HASHTAGS[locale][analysis.projectCategory];
+
+  if (angle === 'technical') {
+    addTag(locale === 'pt' ? '#EngenhariaDeSoftware' : '#SoftwareEngineering');
+    addTag(locale === 'pt' ? '#ArquiteturaDeSoftware' : '#SoftwareArchitecture');
+    addTechTags(3);
+  } else if (angle === 'devlog') {
+    addTag(locale === 'pt' ? '#ComunidadeDev' : '#BuildInPublic');
+    addTag(locale === 'pt' ? '#DiarioDeDev' : '#DevLog');
+    addTechTags(1);
+    if (catTags[0]) addTag(catTags[0]);
+  } else {
+    // showcase: discovery, product value, and portfolio
+    addTag(locale === 'pt' ? '#PortfolioDev' : '#TechPortfolio');
+    if (catTags[0]) addTag(catTags[0]);
+    if (analysis.projectCategory === 'gamedev' && catTags[1]) {
+      addTag(catTags[1]);
+    } else {
+      addTag(locale === 'pt' ? '#ProdutoDigital' : '#ProductDevelopment');
+    }
+    addTechTags(2);
+    addTag(locale === 'pt' ? '#ComunidadeDev' : '#BuildInPublic');
   }
 
-  for (const catTag of CATEGORY_HASHTAGS[locale][analysis.projectCategory]) {
+  for (const catTag of catTags) {
     addTag(catTag);
   }
 
@@ -351,36 +478,36 @@ function buildHook(
       );
     }
 
-    // showcase
+    // showcase: value-first & curiosity-driven invitation (never dry specification language)
     const emoji = accentEmoji || '🚀';
-    if (voice.tone === 'technical_formal') {
-      return hook(
-        variant === 'short'
-          ? [
-              `Visão geral do projeto ${fullTitle}${techSuffix}.`,
-              `Visão geral do projeto ${conciseTitle}${techSuffix}.`,
-              `Visão geral: ${conciseTitle}.`,
-            ]
-          : [
-              `Apresentação técnica de ${fullTitle}${techSuffix}: escopo, estrutura e implementação no repositório.`,
-              `Apresentação técnica de ${conciseTitle}${techSuffix}: escopo e implementação.`,
-              `Apresentação de ${conciseTitle}${techSuffix}.`,
-            ],
-        emoji
-      );
-    }
     if (voice.perspective === 'first_plural') {
       return hook(
         variant === 'short'
           ? [
-              `Conheça o ${fullTitle}${techSuffix}: projeto que construímos e disponibilizamos no repositório.`,
-              `Conheça o ${conciseTitle}${techSuffix}: projeto que construímos no código aberto.`,
-              `Conheça o ${conciseTitle}${techSuffix}.`,
+              `Conheça o ${fullTitle}: criado para entregar resultado real na prática.`,
+              `Conheça o ${conciseTitle}: criado para resolver esse desafio na prática.`,
+              `Conheça o ${conciseTitle}.`,
             ]
           : [
-              `Novo projeto no ar: como estruturamos o ${fullTitle}${techSuffix} com foco em entrega prática.`,
-              `Novo projeto no ar: como estruturamos o ${conciseTitle}${techSuffix}.`,
-              `Novo projeto: ${conciseTitle}${techSuffix}.`,
+              `O que muda quando você testa o ${fullTitle}? Veja como ele entrega valor na prática.`,
+              `Conheça o ${conciseTitle} e descubra o que ele resolve na prática.`,
+              `Conheça o ${conciseTitle}.`,
+            ],
+        emoji
+      );
+    }
+    if (voice.perspective === 'first_singular') {
+      return hook(
+        variant === 'short'
+          ? [
+              `Tirei do papel o ${fullTitle} — veja o que ele entrega na prática!`,
+              `Conheça o ${conciseTitle} e veja como ele funciona na prática!`,
+              `Conheça o ${conciseTitle}!`,
+            ]
+          : [
+              `Se você busca algo direto e útil nessa área, vale conhecer o ${fullTitle}!`,
+              `Conheça o ${conciseTitle} e veja o que ele entrega na prática!`,
+              `Conheça o ${conciseTitle}!`,
             ],
         emoji
       );
@@ -388,14 +515,14 @@ function buildHook(
     return hook(
       variant === 'short'
         ? [
-            `Tirei do papel: conheça o ${fullTitle}${techSuffix}!`,
-            `Tirei do papel: conheça o ${conciseTitle}${techSuffix}!`,
-            `Conheça o ${conciseTitle}!`,
+            `Conheça o ${fullTitle}: uma solução prática feita para uso real.`,
+            `Conheça o ${conciseTitle}: pensado para entregar valor desde o primeiro uso.`,
+            `Conheça o ${conciseTitle}.`,
           ]
         : [
-            `Novo projeto no portfólio: como estruturei o ${fullTitle}${techSuffix} com foco em valor prático.`,
-            `Novo projeto no portfólio: conheça o ${conciseTitle}${techSuffix}.`,
-            `Novo projeto: ${conciseTitle}${techSuffix}.`,
+            `Vale a pena conhecer o ${fullTitle}: foco total no que gera valor para quem usa.`,
+            `Conheça o ${conciseTitle}: foco no que realmente importa para quem usa.`,
+            `Conheça o ${conciseTitle}.`,
           ],
       emoji
     );
@@ -471,35 +598,36 @@ function buildHook(
     );
   }
 
+  // English showcase: product-value & curiosity-first
   const emoji = accentEmoji || '🚀';
-  if (voice.tone === 'technical_formal') {
-    return hook(
-      variant === 'short'
-        ? [
-            `Project overview: ${fullTitle}${techSuffix}.`,
-            `Project overview: ${conciseTitle}${techSuffix}.`,
-            `Overview: ${conciseTitle}.`,
-          ]
-        : [
-            `Introducing ${fullTitle}${techSuffix}: scope, modular structure, and implementation details from the repository.`,
-            `Introducing ${conciseTitle}${techSuffix}: scope and implementation.`,
-            `Introducing ${conciseTitle}${techSuffix}.`,
-          ],
-      emoji
-    );
-  }
   if (voice.perspective === 'first_plural') {
     return hook(
       variant === 'short'
         ? [
-            `Check out ${fullTitle}${techSuffix} — built and documented in the open.`,
-            `Check out ${conciseTitle}${techSuffix} — built in the open.`,
-            `Check out ${conciseTitle}${techSuffix}.`,
+            `Meet ${fullTitle}: built to deliver real value from day one.`,
+            `Meet ${conciseTitle}: built to solve a real-world workflow.`,
+            `Meet ${conciseTitle}.`,
           ]
         : [
-            `New release: how we structured ${fullTitle}${techSuffix} with real-world engineering.`,
-            `New release: how we structured ${conciseTitle}${techSuffix}.`,
-            `New release: ${conciseTitle}${techSuffix}.`,
+            `Curious what ${fullTitle} can do in practice? See how it solves real workflows.`,
+            `Meet ${conciseTitle} and see what it delivers in practice.`,
+            `Meet ${conciseTitle}.`,
+          ],
+      emoji
+    );
+  }
+  if (voice.perspective === 'first_singular') {
+    return hook(
+      variant === 'short'
+        ? [
+            `Shipped ${fullTitle} — see what it delivers in practice!`,
+            `Check out ${conciseTitle} and see how it works in practice!`,
+            `Check out ${conciseTitle}!`,
+          ]
+        : [
+            `Looking for a practical tool in this space? Take a closer look at ${fullTitle}!`,
+            `Meet ${conciseTitle} and see what it delivers in practice!`,
+            `Meet ${conciseTitle}!`,
           ],
       emoji
     );
@@ -507,14 +635,14 @@ function buildHook(
   return hook(
     variant === 'short'
       ? [
-          `Shipped it: check out ${fullTitle}${techSuffix}!`,
-          `Shipped it: check out ${conciseTitle}${techSuffix}!`,
-          `Check out ${conciseTitle}!`,
+          `Meet ${fullTitle}: a practical product built for real-world use.`,
+          `Meet ${conciseTitle}: focused on delivering value right away.`,
+          `Meet ${conciseTitle}.`,
         ]
       : [
-          `New portfolio build: how I structured ${fullTitle}${techSuffix} with real-world engineering.`,
-          `New portfolio build: ${conciseTitle}${techSuffix}.`,
-          `Portfolio build: ${conciseTitle}${techSuffix}.`,
+          `Worth checking out: ${fullTitle} focuses on practical value for everyday users.`,
+          `Meet ${conciseTitle}: focused on what matters most to users.`,
+          `Meet ${conciseTitle}.`,
         ],
     emoji
   );
@@ -528,64 +656,115 @@ function buildCta(
 ): string {
   if (locale === 'pt') {
     if (variant === 'short') {
-      if (voice.tone === 'technical_formal') {
-        return 'Quais pontos de arquitetura ou trade-offs você avaliaria nesta abordagem?';
+      if (angle === 'technical') {
+        return voice.tone === 'technical_formal'
+          ? 'Quais pontos de arquitetura ou trade-offs você avaliaria nesta abordagem?'
+          : 'Como você estruturaria ou otimizaria essa arquitetura?';
       }
-      if (voice.tone === 'casual_expressive') {
-        return 'O que você achou dessa abordagem ou adicionaria no projeto?';
+      if (angle === 'devlog') {
+        return voice.tone === 'technical_formal'
+          ? 'Qual evolução técnica ou de produto você priorizaria no próximo ciclo?'
+          : 'O que você achou dessa evolução entre produto e código até aqui?';
       }
-      return 'O que você mudaria ou adicionaria nessa abordagem?';
+      return voice.tone === 'casual_expressive'
+        ? 'Esse produto resolveria alguma dor no seu dia a dia? Me conta o que achou!'
+        : 'O que mais chamou sua atenção no produto ou seria útil na sua rotina?';
     }
 
     if (voice.tone === 'technical_formal') {
-      return angle === 'technical'
-        ? 'Como você evoluiria esta arquitetura ou quais trade-offs priorizaria nos próximos passos? Revisões e discussões técnicas são bem-vindas.'
-        : 'Quais critérios técnicos ou funcionalidades do produto você destacaria ao analisar o repositório? Contribuições e feedback são bem-vindos.';
+      if (angle === 'technical') {
+        return 'Como você evoluiria esta arquitetura ou quais trade-offs priorizaria nos próximos passos? Revisões e discussões técnicas são bem-vindas.';
+      }
+      if (angle === 'devlog') {
+        return 'Qual equilíbrio entre experiência do produto e refinamento técnico você priorizaria na próxima iteração? Feedback é bem-vindo.';
+      }
+      return 'Esse produto atende a um cenário real que você enfrenta? Teste os recursos e compartilhe suas impressões nos comentários.';
     }
     if (voice.perspective === 'first_plural') {
-      return angle === 'technical'
-        ? 'Se você já trabalhou com essas tecnologias, como estruturaria o próximo passo? Sugestões e revisões no código são bem-vindas!'
-        : 'O que você achou do produto e da proposta? Confira o repositório e conte nos comentários o que podemos evoluir!';
+      if (angle === 'technical') {
+        return 'Se você já trabalhou com essas tecnologias, como estruturaria o próximo passo? Sugestões e revisões no código são bem-vindas!';
+      }
+      if (angle === 'devlog') {
+        return 'O que você achou desse avanço entre produto e código? Conta pra gente o que priorizaria na próxima etapa!';
+      }
+      return 'Curtiu a proposta do produto? Experimente na prática e conte nos comentários qual recurso faz mais diferença para você!';
     }
-    return angle === 'technical'
-      ? 'Se você já trabalhou com essas tecnologias, como estruturaria o próximo passo? Sugestões e revisões no código são muito bem-vindas!'
-      : 'O que você achou do produto na prática? Dá uma olhada no repositório e me conta nos comentários qual recurso chamou mais atenção!';
+    if (angle === 'technical') {
+      return 'Se você já trabalhou com essas tecnologias, como estruturaria o próximo passo? Sugestões e revisões no código são muito bem-vindas!';
+    }
+    if (angle === 'devlog') {
+      return 'O que você achou desse equilíbrio entre produto e código? Me conta nos comentários o que você priorizaria no próximo passo!';
+    }
+    return 'Esse produto resolveria algo na sua rotina? Testa na prática e me conta nos comentários o que mais chamou atenção!';
   }
 
   if (variant === 'short') {
-    if (voice.tone === 'technical_formal') {
-      return 'Which architectural trade-offs or improvements would you prioritize here?';
+    if (angle === 'technical') {
+      return voice.tone === 'technical_formal'
+        ? 'Which architectural trade-offs or improvements would you prioritize here?'
+        : 'How would you structure or optimize this architecture?';
     }
-    return 'What would you improve or add to this approach?';
+    if (angle === 'devlog') {
+      return 'What would you prioritize next across product experience and engineering?';
+    }
+    return 'Would this product solve a pain in your workflow? Let me know what stands out!';
   }
 
   if (voice.tone === 'technical_formal') {
-    return angle === 'technical'
-      ? 'How would you evolve this architecture or handle key trade-offs in the next iteration? Technical feedback and code reviews are welcome.'
-      : 'Which product capabilities or technical decisions stand out most when reviewing the repository? Feedback and discussions are welcome.';
+    if (angle === 'technical') {
+      return 'How would you evolve this architecture or handle key trade-offs in the next iteration? Technical feedback and code reviews are welcome.';
+    }
+    if (angle === 'devlog') {
+      return 'How would you balance product polish and technical refinements in the next milestone? Feedback is welcome.';
+    }
+    return 'Does this product solve a real workflow challenge for you? Try it out and share your thoughts in the comments.';
   }
   if (voice.perspective === 'first_plural') {
-    return angle === 'technical'
-      ? 'If you have built with this stack before, how would you evolve this architecture? Code feedback is always welcome!'
-      : 'Curious to explore the product in detail? Check out the repository and let us know which feature stands out most!';
+    if (angle === 'technical') {
+      return 'If you have built with this stack before, how would you evolve this architecture? Code feedback is always welcome!';
+    }
+    if (angle === 'devlog') {
+      return 'What do you think of this balance between product delivery and engineering craft? Let us know what you would tackle next!';
+    }
+    return 'Curious to try the product yourself? Explore it and let us know which capability would help you most!';
   }
-  return angle === 'technical'
-    ? 'If you have built with this stack before, how would you evolve this architecture? Code feedback is always welcome!'
-    : 'Curious to explore the product in detail? Check out the repository and let me know your thoughts in the comments!';
+  if (angle === 'technical') {
+    return 'If you have built with this stack before, how would you evolve this architecture? Code feedback is always welcome!';
+  }
+  if (angle === 'devlog') {
+    return 'What do you think of this balance between product experience and code progress? Let me know what you would build next!';
+  }
+  return 'Would this product fit your workflow? Try it out and let me know in the comments which feature caught your eye!';
 }
 
 function buildEvidenceBullets(
   analysis: RepoAnalysis,
   locale: Locale,
+  angle: PostAngle,
   maxItems: number,
   maxBulletLen: number,
   allowCommitFallback = true
 ): string[] {
-  const filteredFeatures = analysis.features.filter(
-    (f) => !isSetupOrInstructionProse(f, true)
-  );
-  if (filteredFeatures.length > 0) {
-    return filteredFeatures
+  const selectedFeatures = selectFeaturesForAngle(analysis.features, angle, maxItems);
+
+  if (angle === 'devlog' && maxItems === 2) {
+    const devlogBullets: string[] = [];
+    if (selectedFeatures.length > 0) {
+      devlogBullets.push(`• ${selectCompleteSentences(selectedFeatures[0], maxBulletLen)}`);
+    }
+    if (analysis.recentCommits.length > 0) {
+      const prefix = locale === 'pt' ? 'Avanço recente no código' : 'Latest code milestone';
+      devlogBullets.push(
+        `• ${prefix}: ${selectCompleteSentences(analysis.recentCommits[0].message, maxBulletLen)}`
+      );
+    } else if (selectedFeatures.length > 1) {
+      devlogBullets.push(`• ${selectCompleteSentences(selectedFeatures[1], maxBulletLen)}`);
+    }
+    if (devlogBullets.length > 0) return devlogBullets;
+  }
+
+  if (selectedFeatures.length > 0) {
+    return selectedFeatures
       .slice(0, maxItems)
       .map((f) => `• ${selectCompleteSentences(f, maxBulletLen)}`);
   }
@@ -607,6 +786,108 @@ function buildEvidenceBullets(
   }
 
   return [];
+}
+
+function buildAngleBridgeParagraph(
+  analysis: RepoAnalysis,
+  locale: Locale,
+  angle: PostAngle,
+  voice: RepoVoiceProfile,
+  mode: 'short' | 'elaborated'
+): string | null {
+  if (angle === 'showcase') {
+    if (locale === 'pt') {
+      if (analysis.homepageUrl) {
+        return mode === 'short'
+          ? 'Já está no ar para testar e explorar os recursos diretamente.'
+          : voice.perspective === 'first_plural'
+            ? 'Pensamos o produto para entregar valor imediato sem atrito: já existe um ambiente publicado para você testar a experiência na prática.'
+            : 'O foco aqui é ir direto ao que resolve para quem usa, com ambiente publicado para testar a experiência na prática.';
+      }
+      if (mode === 'elaborated') {
+        return 'Na prática, o projeto transforma a proposta do repositório em uma entrega acessível e pronta para ser explorada no dia a dia.';
+      }
+      return null;
+    }
+
+    if (analysis.homepageUrl) {
+      return mode === 'short'
+        ? 'Live right now so anyone can try and explore the experience directly.'
+        : 'Built to deliver immediate practical value, with a live environment available to test the experience firsthand.';
+    }
+    return mode === 'elaborated'
+      ? 'In practice, the project turns the repository into an accessible product ready for real-world use.'
+      : null;
+  }
+
+  if (angle === 'devlog') {
+    if (locale === 'pt') {
+      if (mode === 'short') {
+        return analysis.recentCommits.length > 0
+          ? 'Nos bastidores, o foco tem sido unir entregas visíveis no produto com evolução contínua no código.'
+          : null;
+      }
+      return voice.perspective === 'first_plural'
+        ? 'Este registro une os dois lados da construção: o que entregamos na experiência de uso e as decisões técnicas que sustentam a evolução do código.'
+        : 'Este diário conecta os dois lados da construção: o que melhora na experiência de uso e o que evolui por trás do código.';
+    }
+
+    if (mode === 'short') {
+      return analysis.recentCommits.length > 0
+        ? 'Behind the scenes, the focus is balancing real user value with steady engineering progress.'
+        : null;
+    }
+    return 'This log bridges both sides of building: what users gain in practice and the engineering iterations shaping the codebase.';
+  }
+
+  // technical
+  const dirs = analysis.topDirectories.slice(0, 4);
+  const langs = analysis.languages.slice(0, 3);
+  if (locale === 'pt') {
+    if (mode === 'short') {
+      if (dirs.length >= 2) {
+        return `A base organiza as responsabilidades em módulos (${dirs.join(', ')})${
+          analysis.license ? ` sob licença ${analysis.license}` : ''
+        }.`;
+      }
+      return langs.length > 0
+        ? `Implementação centrada em ${langs.join(', ')} com foco em separação modular e manutenibilidade.`
+        : null;
+    }
+    const techParts: string[] = [];
+    if (langs.length > 0) {
+      techParts.push(`A base utiliza ${langs.join(', ')}${analysis.gameEngine ? ` sobre ${analysis.gameEngine}` : ''}.`);
+    }
+    if (dirs.length >= 2) {
+      techParts.push(`A arquitetura separa responsabilidades entre ${dirs.join(', ')}.`);
+    }
+    if (analysis.license) {
+      techParts.push(`Distribuído sob licença ${analysis.license}.`);
+    }
+    return techParts.length > 0 ? techParts.join(' ') : null;
+  }
+
+  if (mode === 'short') {
+    if (dirs.length >= 2) {
+      return `The codebase separates concerns across ${dirs.join(', ')}${
+        analysis.license ? ` under the ${analysis.license} license` : ''
+      }.`;
+    }
+    return langs.length > 0
+      ? `Engineered primarily with ${langs.join(', ')} for modular clarity and maintainability.`
+      : null;
+  }
+  const techParts: string[] = [];
+  if (langs.length > 0) {
+    techParts.push(`Built primarily with ${langs.join(', ')}${analysis.gameEngine ? ` on ${analysis.gameEngine}` : ''}.`);
+  }
+  if (dirs.length >= 2) {
+    techParts.push(`Codebase responsibilities are split across ${dirs.join(', ')}.`);
+  }
+  if (analysis.license) {
+    techParts.push(`Released under the ${analysis.license} license.`);
+  }
+  return techParts.length > 0 ? techParts.join(' ') : null;
 }
 
 const GENERIC_SECTION_HEADING_REGEX =
@@ -736,12 +1017,14 @@ function buildProductExplorationSection(
   locale: Locale,
   angle: PostAngle,
   voice: RepoVoiceProfile,
-  usedHeadings: Array<string | null | undefined>
+  usedHeadings: Array<string | null | undefined>,
+  alreadyIncludedFeatures: string[]
 ): string | null {
   const pillars = getProductPillars(analysis, locale, usedHeadings);
-  const extraFeatures = analysis.features
-    .filter((f) => !isSetupOrInstructionProse(f, true))
-    .slice(6, 8);
+  const includedSet = new Set(alreadyIncludedFeatures);
+  const extraFeatures = selectFeaturesForAngle(analysis.features, angle, 10)
+    .filter((f) => !includedSet.has(f))
+    .slice(0, 2);
   const domainTopics = getDomainTopics(analysis);
   const lines: string[] = [];
 
@@ -801,12 +1084,19 @@ function buildProductExplorationSection(
     return `${header}\n${lines.join('\n')}`;
   }
 
-  // technical
+  // technical: deep engineering & repository X-Ray
   if (analysis.topDirectories.length > 0) {
     lines.push(
       locale === 'pt'
         ? `• ${ensureCompleteSentence(`Diretórios principais: ${analysis.topDirectories.slice(0, 6).join(', ')}`)}`
         : `• ${ensureCompleteSentence(`Top-level modules: ${analysis.topDirectories.slice(0, 6).join(', ')}`)}`
+    );
+  }
+  if (analysis.languages.length > 0) {
+    lines.push(
+      locale === 'pt'
+        ? `• ${ensureCompleteSentence(`Linguagens detectadas: ${analysis.languages.slice(0, 5).join(', ')}`)}`
+        : `• ${ensureCompleteSentence(`Languages detected: ${analysis.languages.slice(0, 5).join(', ')}`)}`
     );
   }
   if ((analysis.sourceDocuments?.length ?? 0) > 1) {
@@ -821,6 +1111,13 @@ function buildProductExplorationSection(
       locale === 'pt'
         ? `• ${ensureCompleteSentence(`Capítulos e módulos documentados: ${pillars.join(' • ')}`)}`
         : `• ${ensureCompleteSentence(`Documented modules & sections: ${pillars.join(' • ')}`)}`
+    );
+  }
+  if (analysis.recentCommits.length > 0) {
+    lines.push(
+      locale === 'pt'
+        ? `• Última entrega técnica no Git: ${selectCompleteSentences(analysis.recentCommits[0].message, 180)}`
+        : `• Latest engineering commit: ${selectCompleteSentences(analysis.recentCommits[0].message, 180)}`
     );
   }
   if (lines.length === 0) return null;
@@ -866,7 +1163,7 @@ export function buildPostsFromAnalysis(
     (p) => !isSetupOrInstructionProse(p)
   );
 
-  const hashtags = buildHashtags(analysis, effectiveLocale);
+  const hashtags = buildHashtags(analysis, effectiveLocale, angle);
   const hashtagLine = hashtags.join(' ');
   const shortValueParagraph = getCoreValueParagraph(
     analysis,
@@ -875,21 +1172,33 @@ export function buildPostsFromAnalysis(
     paragraphs,
     'short'
   );
+  const shortStackLimit = angle === 'showcase' ? 4 : angle === 'devlog' ? 5 : 7;
+  const longStackLimit = angle === 'showcase' ? 5 : angle === 'devlog' ? 6 : 8;
   const shortStackLine =
     analysis.techStack.length > 0
-      ? analysis.techStack.slice(0, 5).join(' • ')
+      ? analysis.techStack.slice(0, shortStackLimit).join(' • ')
       : analysis.languages.join(' • ');
   const longStackLine =
     analysis.techStack.length > 0
-      ? analysis.techStack.slice(0, 7).join(' • ')
+      ? analysis.techStack.slice(0, longStackLimit).join(' • ')
       : analysis.languages.join(' • ');
 
   // --- POST CURTO ---
   const shortHook = buildHook(analysis, angle, effectiveLocale, 'short', voice);
-  const shortBullet = buildEvidenceBullets(analysis, effectiveLocale, 2, 260, true);
+  const shortAngleCallout = buildAngleBridgeParagraph(
+    analysis,
+    effectiveLocale,
+    angle,
+    voice,
+    'short'
+  );
+  const shortBullet = buildEvidenceBullets(analysis, effectiveLocale, angle, 2, 260, true);
   const shortCta = buildCta(effectiveLocale, angle, 'short', voice);
 
-  const shortSections: string[] = [shortHook, shortValueParagraph];
+  const shortSections: string[] = [
+    shortHook,
+    shortAngleCallout ? `${shortValueParagraph}\n\n${shortAngleCallout}` : shortValueParagraph,
+  ];
   if (shortBullet.length > 0) {
     shortSections.push(shortBullet.join('\n'));
   }
@@ -906,11 +1215,28 @@ export function buildPostsFromAnalysis(
       : formatWithEmoji('🔗', `Repository: ${analysis.url}`, voice);
   const demoLabel = analysis.homepageUrl
     ? effectiveLocale === 'pt'
-      ? `\n${formatWithEmoji('🌐', `Demonstração: ${analysis.homepageUrl}`, voice)}`
-      : `\n${formatWithEmoji('🌐', `Live Demo: ${analysis.homepageUrl}`, voice)}`
+      ? formatWithEmoji(
+          '🌐',
+          angle === 'showcase'
+            ? `Teste / conheça o produto: ${analysis.homepageUrl}`
+            : `Demonstração: ${analysis.homepageUrl}`,
+          voice
+        )
+      : formatWithEmoji(
+          '🌐',
+          angle === 'showcase'
+            ? `Try the live product: ${analysis.homepageUrl}`
+            : `Live Demo: ${analysis.homepageUrl}`,
+          voice
+        )
     : '';
 
-  shortSections.push(`${repoLabel}${demoLabel}\n\n${shortCta}`);
+  const shortLinksBlock =
+    angle === 'showcase' && demoLabel
+      ? `${demoLabel}\n${repoLabel}`
+      : `${repoLabel}${demoLabel ? `\n${demoLabel}` : ''}`;
+
+  shortSections.push(`${shortLinksBlock}\n\n${shortCta}`);
   shortSections.push(hashtagLine);
 
   const shortPost = finalizePost('short', shortSections.join('\n\n'), hashtags);
@@ -925,27 +1251,30 @@ export function buildPostsFromAnalysis(
     'elaborated'
   );
 
-  const extraParagraphs: string[] = [];
-  for (const candidate of paragraphs.slice(1)) {
-    if (extraParagraphs.length >= 2) break;
-    if (
-      areNearDuplicateParagraphs(candidate, primaryValueParagraph) ||
-      extraParagraphs.some((existing) => areNearDuplicateParagraphs(candidate, existing))
-    ) {
-      continue;
-    }
-    extraParagraphs.push(selectCompleteSentences(candidate, 750));
-  }
-
+  const extraParagraphs = selectExtraParagraphsForAngle(
+    paragraphs.slice(1),
+    angle,
+    primaryValueParagraph
+  );
+  const angleBridge = buildAngleBridgeParagraph(
+    analysis,
+    effectiveLocale,
+    angle,
+    voice,
+    'elaborated'
+  );
   const contextSynthesis =
     extraParagraphs.length === 0
       ? buildProductContextSynthesis(analysis, effectiveLocale, voice)
       : null;
 
+  const longFeatureLimit = angle === 'devlog' ? 5 : 6;
+  const selectedLongFeatures = selectFeaturesForAngle(analysis.features, angle, longFeatureLimit);
   const longBullets = buildEvidenceBullets(
     analysis,
     effectiveLocale,
-    6,
+    angle,
+    longFeatureLimit,
     650,
     angle !== 'devlog'
   );
@@ -975,10 +1304,10 @@ export function buildPostsFromAnalysis(
           : formatWithEmoji(
               '📌',
               angle === 'showcase'
-                ? 'Sobre o produto e proposta:'
+                ? 'Por que vale conhecer o produto:'
                 : angle === 'devlog'
-                  ? 'Contexto do produto:'
-                  : 'Visão geral do projeto:',
+                  ? 'Contexto da construção:'
+                  : 'Visão geral da arquitetura:',
               voice
             )
         : isHeadingCompatibleWithLocale(voice.overviewHeading, 'en')
@@ -986,15 +1315,17 @@ export function buildPostsFromAnalysis(
           : formatWithEmoji(
               '📌',
               angle === 'showcase'
-                ? 'About the product & value proposition:'
+                ? 'Why this product matters:'
                 : angle === 'devlog'
-                  ? 'Product context:'
-                  : 'Project overview:',
+                  ? 'Build context:'
+                  : 'Architecture overview:',
               voice
             );
 
     const bodyParts = [primaryValueParagraph, ...includedExtras];
-    if (includedExtras.length === 0 && contextSynthesis) {
+    if (angleBridge && !bodyParts.some((p) => areNearDuplicateParagraphs(p, angleBridge))) {
+      bodyParts.push(angleBridge);
+    } else if (includedExtras.length === 0 && contextSynthesis) {
       bodyParts.push(contextSynthesis);
     }
     return `${overviewTitle}\n${bodyParts.join('\n\n')}`;
@@ -1012,19 +1343,19 @@ export function buildPostsFromAnalysis(
     const defaultHeading =
       effectiveLocale === 'pt'
         ? angle === 'technical'
-          ? 'Destaques técnicos e capacidades:'
+          ? 'Destaques técnicos e decisões de arquitetura:'
           : angle === 'devlog'
-            ? 'Funcionalidades presentes no produto:'
+            ? 'Entregas entre experiência do produto e código:'
             : 'O que o produto entrega na prática:'
         : angle === 'technical'
           ? 'Technical highlights & implementation:'
           : angle === 'devlog'
-            ? 'Capabilities implemented in the product:'
+            ? 'Highlights across product & code:'
             : 'What the product delivers in practice:';
     const headingText = isHeadingCompatibleWithLocale(authorialFeatureTitle, effectiveLocale)
       ? `${authorialFeatureTitle}:`
       : defaultHeading;
-    const headingEmoji = angle === 'technical' ? '🏗️' : '✨';
+    const headingEmoji = angle === 'technical' ? '🏗️' : angle === 'devlog' ? '🛠️' : '✨';
     return `${formatWithEmoji(headingEmoji, headingText, voice)}\n${bullets.join('\n')}`;
   };
 
@@ -1053,7 +1384,8 @@ export function buildPostsFromAnalysis(
     effectiveLocale,
     angle,
     voice,
-    [voice.overviewHeading, voice.featureHeading, voice.architectureHeading]
+    [voice.overviewHeading, voice.featureHeading, voice.architectureHeading],
+    selectedLongFeatures
   );
   if (explorationBlock) {
     assembled.push({ key: 'exploration', text: explorationBlock, priority: 40 });
@@ -1082,19 +1414,23 @@ export function buildPostsFromAnalysis(
       voice
     );
     const platformDemoLine = analysis.homepageUrl
-      ? `\n${formatWithEmoji(
+      ? formatWithEmoji(
           '🌐',
           angle === 'showcase'
             ? `Experimente / acesse o produto: ${analysis.homepageUrl}`
             : `Demonstração / Página do projeto: ${analysis.homepageUrl}`,
           voice
-        )}`
+        )
       : '';
     const ctaLine = formatWithEmoji('💬', longCta, voice);
+    const linksBlock =
+      angle === 'showcase' && platformDemoLine
+        ? `${platformDemoLine}\n${platformRepoLine}`
+        : `${platformRepoLine}${platformDemoLine ? `\n${platformDemoLine}` : ''}`;
 
     assembled.push({
       key: 'cta',
-      text: `${platformRepoLine}${platformDemoLine}\n\n${ctaLine}`,
+      text: `${linksBlock}\n\n${ctaLine}`,
       priority: 98,
     });
   } else {
@@ -1105,19 +1441,23 @@ export function buildPostsFromAnalysis(
       voice
     );
     const platformDemoLine = analysis.homepageUrl
-      ? `\n${formatWithEmoji(
+      ? formatWithEmoji(
           '🌐',
           angle === 'showcase'
             ? `Try the live product: ${analysis.homepageUrl}`
             : `Live Demo: ${analysis.homepageUrl}`,
           voice
-        )}`
+        )
       : '';
     const ctaLine = formatWithEmoji('💬', longCta, voice);
+    const linksBlock =
+      angle === 'showcase' && platformDemoLine
+        ? `${platformDemoLine}\n${platformRepoLine}`
+        : `${platformRepoLine}${platformDemoLine ? `\n${platformDemoLine}` : ''}`;
 
     assembled.push({
       key: 'cta',
-      text: `${platformRepoLine}${platformDemoLine}\n\n${ctaLine}`,
+      text: `${linksBlock}\n\n${ctaLine}`,
       priority: 98,
     });
   }

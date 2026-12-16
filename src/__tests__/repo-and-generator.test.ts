@@ -582,6 +582,119 @@ ${longSingleSentenceIntro}
       expect(bundle.elaborated.content).toContain(`${longSingleSentenceFeature}.`);
     }
   });
+
+  it('produces genuinely distinct hooks, evidence ordering, sections, links, CTAs, and hashtags across showcase, devlog, and technical', () => {
+    const md = `
+# RepoPost
+
+Aplicação web mobile-first para transformar repositórios públicos em publicações prontas para o LinkedIn sem chaves de API.
+
+## Principais Recursos
+- Cópia em 1 toque e visualização clara da dobra para publicar rápido no celular.
+- Experiência visual intuitiva com temas claro e escuro e suporte bilíngue.
+
+## Tecnologias & Arquitetura
+- Arquitetura determinística com parser de Markdown, sanitização anti-injection e fallback de rate-limit em API.
+- Pipeline modular em TypeScript com testes automatizados em Vitest e validação de schema.
+`;
+    const parsed = parseReadmeContent(md, 'repopost');
+    const repo: RepoAnalysis = {
+      ...sampleRepoNoReadme,
+      name: 'repopost',
+      cleanTitle: parsed.cleanTitle,
+      description: null,
+      summaryParagraphs: [
+        ...parsed.summaryParagraphs,
+        'Na prática, o usuário cola o link e já recebe opções prontas para publicar com foco em engajamento.',
+        'A arquitetura separa extratores de provedores, módulos de segurança e gerador determinístico com cobertura de testes.',
+      ],
+      features: parsed.features,
+      sectionHeadings: parsed.sectionHeadings,
+      techStack: ['Next.js', 'React', 'TypeScript', 'Tailwind CSS', 'Vitest'],
+      languages: ['TypeScript', 'CSS'],
+      gameEngine: null,
+      projectCategory: 'web',
+      topics: ['linkedin', 'seo', 'opensource'],
+      homepageUrl: 'https://repopost.vercel.app',
+      topDirectories: ['src', 'public'],
+      sourceDocuments: ['README.md', 'ARCHITECTURE.md'],
+      hasReadme: true,
+      voiceProfile: analyzeRepoVoice({
+        proseSamples: [
+          'Arquitetura determinística com parser modular e sanitização anti-injection.',
+        ],
+        sectionHeadings: parsed.sectionHeadings,
+        hasDocs: true,
+      }),
+    };
+
+    for (const locale of ['pt', 'en'] as const) {
+      const showcase = buildPostsFromAnalysis(repo, locale, 'showcase');
+      const devlog = buildPostsFromAnalysis(repo, locale, 'devlog');
+      const technical = buildPostsFromAnalysis(repo, locale, 'technical');
+
+      // Distinct hooks and full contents across all 3 angles in both short and elaborated
+      expect(new Set([
+        showcase.short.hookPreview,
+        devlog.short.hookPreview,
+        technical.short.hookPreview,
+      ]).size).toBe(3);
+
+      expect(new Set([
+        showcase.elaborated.hookPreview,
+        devlog.elaborated.hookPreview,
+        technical.elaborated.hookPreview,
+      ]).size).toBe(3);
+
+      expect(new Set([
+        showcase.short.content,
+        devlog.short.content,
+        technical.short.content,
+      ]).size).toBe(3);
+
+      expect(new Set([
+        showcase.elaborated.content,
+        devlog.elaborated.content,
+        technical.elaborated.content,
+      ]).size).toBe(3);
+
+      // Showcase never uses dry "Apresentação técnica" / "Visão geral do projeto" even on formal voice
+      expect(showcase.short.hookPreview).not.toMatch(/Apresentação técnica|Visão geral do projeto|Project overview:/i);
+      expect(showcase.elaborated.hookPreview).not.toMatch(/Apresentação técnica|Project overview:/i);
+
+      // Showcase puts live product URL before Git repo URL
+      expect(showcase.elaborated.content.indexOf(repo.homepageUrl!)).toBeLessThan(
+        showcase.elaborated.content.indexOf(repo.url)
+      );
+
+      // Technical ranks engineering/architecture bullet ahead of UX bullet and puts repo URL first
+      const techIdx = technical.short.content.indexOf('Arquitetura determinística');
+      const uxIdx = technical.short.content.indexOf('Cópia em 1 toque');
+      if (uxIdx >= 0) {
+        expect(techIdx).toBeLessThan(uxIdx);
+      }
+      expect(technical.elaborated.content.indexOf(repo.url)).toBeLessThan(
+        technical.elaborated.content.indexOf(repo.homepageUrl!)
+      );
+
+      // Devlog blends product + git commit milestone in short and elaborated
+      expect(devlog.short.content).toContain('Add parry window and hitstop feedback');
+      expect(devlog.elaborated.content).toContain('Add parry window and hitstop feedback');
+
+      // Zero ellipsis truncations
+      for (const post of [
+        showcase.short,
+        showcase.elaborated,
+        devlog.short,
+        devlog.elaborated,
+        technical.short,
+        technical.elaborated,
+      ]) {
+        expect(post.content).not.toContain('...');
+        expect(post.content).not.toContain('…');
+      }
+    }
+  });
 });
 
 describe('i18n dictionary parity', () => {

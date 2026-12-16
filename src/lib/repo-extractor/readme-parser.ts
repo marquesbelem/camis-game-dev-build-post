@@ -43,6 +43,9 @@ const BOILERPLATE_PATTERNS = [
 const FEATURE_SECTION_HINTS =
   /(feature|funcionalidade|recurso|highlight|what it does|o que faz|capabilit|diferencia|objetivo|about|sobre|overview|pilar|pillar|m[óo]dulo|module|entrega|deliverable|experi[êe]ncia|experience|como funciona|how it works|mec[âa]nica|mechanic|gameplay)/i;
 
+const ARCHITECTURE_SECTION_HINTS =
+  /(arquitetura|architecture|engenharia|engineering|tecnologia|tech\s*stack|under the hood|estrutura|structure|implementa|design|seguran[çc]a|security|performance)/i;
+
 export const IGNORE_SECTION_HINTS =
   /(install|instala[çc][ãa]o|instalar|setup|configura[çc][ãa]o inicial|getting started|quick\s*start|como rodar|como executar|como clonar|clonar|clonando|\bclone\b|executar localmente|executar em desenvolvimento|rodar localmente|pr[ée]-?requisito|prerequisite|requirement|depend[êe]ncia|dependenc|usage|como usar|como utilizar|\buso\b|subm[óo]dulo|submodule|testes?\s*,?\s*lint|running tests|atalhos? de teclado|keyboard shortcuts|exemplos? de prompts?|license|licen[çc]a|contribut|autor|author|credit|acknowledg|changelog)/i;
 
@@ -324,6 +327,7 @@ export function parseReadmeContent(
   let cleanTitle = '';
   const summaryParagraphs: string[] = [];
   const preferredFeatures: string[] = [];
+  const architectureFeatures: string[] = [];
   const fallbackFeatures: string[] = [];
   const sectionHeadings: string[] = [];
   const proseChunks: string[] = [];
@@ -345,6 +349,8 @@ export function parseReadmeContent(
     headingStack.some((h) => IGNORE_SECTION_HINTS.test(h.text));
   const inFeatureSection = () =>
     !inIgnoredSection() && headingStack.some((h) => FEATURE_SECTION_HINTS.test(h.text));
+  const inArchitectureSection = () =>
+    !inIgnoredSection() && headingStack.some((h) => ARCHITECTURE_SECTION_HINTS.test(h.text));
 
   const pushHeading = (level: number, rawTitle: string) => {
     const rawHeadingText = stripInlineMarkdown(rawTitle);
@@ -524,10 +530,14 @@ export function parseReadmeContent(
 
         pushProse(contextualItem);
         if (inFeatureSection()) {
-          if (preferredFeatures.length < 8 && !preferredFeatures.includes(contextualItem)) {
+          if (preferredFeatures.length < 12 && !preferredFeatures.includes(contextualItem)) {
             preferredFeatures.push(contextualItem);
           }
-        } else if (fallbackFeatures.length < 8 && !fallbackFeatures.includes(contextualItem)) {
+        } else if (inArchitectureSection()) {
+          if (architectureFeatures.length < 12 && !architectureFeatures.includes(contextualItem)) {
+            architectureFeatures.push(contextualItem);
+          }
+        } else if (fallbackFeatures.length < 12 && !fallbackFeatures.includes(contextualItem)) {
           fallbackFeatures.push(contextualItem);
         }
       }
@@ -545,12 +555,10 @@ export function parseReadmeContent(
   flushParagraph();
 
   const features = [...preferredFeatures];
-  if (features.length < 6) {
-    for (const item of fallbackFeatures) {
-      if (features.length >= 8) break;
-      if (!features.includes(item)) {
-        features.push(item);
-      }
+  for (const item of [...architectureFeatures, ...fallbackFeatures]) {
+    if (features.length >= 12) break;
+    if (!features.includes(item)) {
+      features.push(item);
     }
   }
 
