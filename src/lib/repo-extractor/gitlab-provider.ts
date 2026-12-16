@@ -192,12 +192,12 @@ export async function extractGitLabRepository(parsed: ParsedRepoUrl): Promise<Re
     if (parsedSupp.proseSample) proseSamples.push(parsedSupp.proseSample);
     blockedSnippets += parsedSupp.blockedSnippets;
     for (const p of parsedSupp.summaryParagraphs) {
-      if (mergedSummaries.length < 4 && !mergedSummaries.includes(p)) {
+      if (mergedSummaries.length < 6 && !mergedSummaries.includes(p)) {
         mergedSummaries.push(p);
       }
     }
     for (const f of parsedSupp.features) {
-      if (mergedFeatures.length < 6 && !mergedFeatures.includes(f)) {
+      if (mergedFeatures.length < 8 && !mergedFeatures.includes(f)) {
         mergedFeatures.push(f);
       }
     }

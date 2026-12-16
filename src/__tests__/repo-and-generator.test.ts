@@ -377,6 +377,211 @@ Nós criamos esse jogo incrível com muito carinho para ser super divertido! Nos
     };
     expect(hasSufficientContentForPosts(fallbackReadmeOnlyRepo)).toBe(true);
   });
+
+  it('never cuts off the opening paragraph mid-sentence and preserves safe inline backtick terms and HTML paragraphs', () => {
+    const openingParagraph =
+      'Aplicação web mobile-first em Next.js para desenvolvedores transformarem qualquer repositório público do GitHub ou GitLab em duas opções de publicação para o LinkedIn (Curta e Completa) com SEO configurado — 100% determinística e sem chaves de API ou modelos de IA externos.';
+
+    const md = `
+# RepoPost \`</dev>\` — Do Repositório para o LinkedIn com SEO
+
+<p align="center">${openingParagraph}</p>
+
+O motor analisa documentos usando registros como \`Técnico & Formal\`, atalhos \`Alt + 1\` e arquivos \`README*\` ou \`docs/*.md\`, mantendo o tema \`--accent\` e comandos \`/cami-init\`.
+
+## Principais Recursos
+- **2 Opções Prontas para o LinkedIn**:
+  - Publicação Curta direta ao ponto para leitura rápida no celular
+  - Publicação Completa com narrativa detalhada e frentes do produto
+- **Auditoria de SEO (0–100%)**: Avalia abertura, descrição, palavras-chave técnicas e etiquetas.
+
+## Tecnologias & Arquitetura
+- Next.js (App Router), React, TypeScript e Tailwind CSS
+`;
+    const parsed = parseReadmeContent(md, 'camis-game-dev-build-post');
+    expect(parsed.cleanTitle).toBe('RepoPost </dev> — Do Repositório para o LinkedIn com SEO');
+    expect(parsed.summaryParagraphs[0]).toBe(openingParagraph);
+    expect(parsed.summaryParagraphs[1]).toContain('Técnico & Formal');
+    expect(parsed.summaryParagraphs[1]).toContain('Alt + 1');
+    expect(parsed.summaryParagraphs[1]).toContain('--accent');
+    expect(parsed.summaryParagraphs[1]).toContain('/cami-init');
+    expect(parsed.features.some((f) => f.startsWith('2 Opções Prontas para o LinkedIn:'))).toBe(true);
+    expect(parsed.features.some((f) => f === '2 Opções Prontas para o LinkedIn:')).toBe(false);
+
+    const repo: RepoAnalysis = {
+      ...sampleRepoNoReadme,
+      name: 'camis-game-dev-build-post',
+      cleanTitle: parsed.cleanTitle,
+      description: 'Transforme qualquer repositório público do GitHub ou GitLab em publicações...',
+      summaryParagraphs: parsed.summaryParagraphs,
+      features: parsed.features,
+      sectionHeadings: parsed.sectionHeadings,
+      techStack: ['Next.js', 'React', 'TypeScript', 'Tailwind CSS', 'Vitest'],
+      languages: ['TypeScript', 'CSS'],
+      gameEngine: null,
+      projectCategory: 'web',
+      topics: ['nextjs', 'linkedin', 'seo', 'opensource'],
+      homepageUrl: 'https://repopost.vercel.app',
+      hasReadme: true,
+      readmeLength: md.length,
+    };
+
+    const bundle = buildPostsFromAnalysis(repo, 'pt', 'showcase');
+    expect(bundle.short.hookLength).toBeLessThanOrEqual(180);
+    expect(bundle.short.hookPreview.endsWith('…')).toBe(false);
+    expect(bundle.elaborated.hookLength).toBeLessThanOrEqual(180);
+    expect(bundle.elaborated.hookPreview.endsWith('…')).toBe(false);
+    expect(bundle.short.content).toContain(openingParagraph);
+    expect(bundle.elaborated.content).toContain(openingParagraph);
+    expect(bundle.elaborated.content).toContain('Técnico & Formal');
+    expect(bundle.elaborated.content).toContain('Experimente / acesse o produto:');
+    expect(bundle.elaborated.content).toContain('Frentes exploradas no produto:');
+    expect(bundle.elaborated.charCount).toBeLessThanOrEqual(2800);
+  });
+
+  it('prefers complete README paragraph over truncated GitHub description in pickBestRepoSummary', () => {
+    const repoWithTruncatedDesc = {
+      description: 'A deterministic tool for transforming public repositories into SEO-ready...',
+      summaryParagraphs: [
+        'A deterministic tool for transforming public repositories into SEO-ready LinkedIn posts without external AI models or API keys.',
+      ],
+    };
+
+    const best = pickBestRepoSummary(repoWithTruncatedDesc, 'en');
+    expect(best).toBe(repoWithTruncatedDesc.summaryParagraphs[0]);
+  });
+
+  it('keeps long-title hooks free of mid-sentence truncation across angles and locales', () => {
+    const longTitleRepo: RepoAnalysis = {
+      ...sampleRepoNoReadme,
+      cleanTitle:
+        'Atlas Studio Engine — Plataforma completa para automação de pipelines, telemetria e publicação contínua',
+      summaryParagraphs: [
+        'Plataforma modular projetada para unificar pipelines de compilação, validação de ativos e publicação automatizada para equipes de jogos.',
+      ],
+      hasReadme: true,
+    };
+
+    for (const locale of ['pt', 'en'] as const) {
+      for (const angle of ['showcase', 'devlog', 'technical'] as const) {
+        const bundle = buildPostsFromAnalysis(longTitleRepo, locale, angle);
+        expect(bundle.short.hookLength).toBeLessThanOrEqual(180);
+        expect(bundle.short.hookPreview.endsWith('…')).toBe(false);
+        expect(bundle.elaborated.hookLength).toBeLessThanOrEqual(180);
+        expect(bundle.elaborated.hookPreview.endsWith('…')).toBe(false);
+      }
+    }
+  });
+
+  it('excludes cloning, submodule, and local dev-server instructions from parsed README and generated posts', () => {
+    const md = `
+# RepoPost \`</dev>\`
+
+Aplicação web mobile-first em Next.js para transformar repositórios públicos do GitHub ou GitLab em publicações otimizadas para o LinkedIn.
+
+## ✨ Principais Recursos
+- Suporte determinístico a GitHub e GitLab sem chaves de API
+
+## 📦 Como Clonar e Executar Localmente
+
+### 1. Clonar com submódulos
+\`\`\`bash
+git clone --recurse-submodules https://github.com/marquesbelem/camis-game-dev-build-post.git
+\`\`\`
+
+*(Caso já tenha clonado sem \`--recurse-submodules\`, execute:)*
+\`\`\`bash
+git submodule update --init --recursive
+\`\`\`
+
+### 3. Executar em desenvolvimento
+Acesse \`http://localhost:3000\` no navegador.
+`;
+    const parsed = parseReadmeContent(md, 'camis-game-dev-build-post');
+    const allParsedText = [
+      ...parsed.summaryParagraphs,
+      ...parsed.features,
+      ...parsed.sectionHeadings,
+    ].join('\n');
+
+    expect(allParsedText).not.toMatch(/--recurse-submodules/i);
+    expect(allParsedText).not.toMatch(/caso já tenha clonado/i);
+    expect(allParsedText).not.toMatch(/clonar com submódulos/i);
+    expect(allParsedText).not.toMatch(/executar em desenvolvimento/i);
+    expect(allParsedText).not.toMatch(/localhost:3000/i);
+
+    const repoWithInjectedSetup: RepoAnalysis = {
+      ...sampleRepoNoReadme,
+      cleanTitle: parsed.cleanTitle,
+      summaryParagraphs: [
+        ...parsed.summaryParagraphs,
+        '(Caso já tenha clonado sem --recurse-submodules, execute:)',
+      ],
+      features: parsed.features,
+      sectionHeadings: parsed.sectionHeadings,
+      hasReadme: true,
+    };
+
+    const bundle = buildPostsFromAnalysis(repoWithInjectedSetup, 'pt', 'showcase');
+    for (const content of [bundle.short.content, bundle.elaborated.content]) {
+      expect(content).not.toMatch(/--recurse-submodules/i);
+      expect(content).not.toMatch(/caso já tenha clonado/i);
+      expect(content).not.toMatch(/localhost:3000/i);
+    }
+  });
+
+  it('never emits ellipsis truncations and ends all paragraphs and bullets with proper terminal punctuation', () => {
+    const longSingleSentenceIntro =
+      'O grande diferencial desta plataforma é unir o rigor de engenharia de software determinística com mecânicas de engajamento inspiradas em game design para transformar repositórios técnicos em histórias claras, estruturadas e prontas para publicação profissional sem depender de chaves de API ou modelos externos de inteligência artificial.';
+    const longSingleSentenceFeature =
+      'Motor completo de preservação de tom de voz que analisa documentos Markdown, cabeçalhos autorais, densidade de marcadores visuais e histórico recente de alterações para manter a identidade original do projeto em português ou inglês sem clichês genéricos';
+    const secondFeatureNoPeriod =
+      'Extração automática de imagens reais do README com cópia direta para a área de transferência e download rápido em um clique';
+
+    const md = `
+# Cami Brand Identity & Gamification
+
+${longSingleSentenceIntro}
+
+## Recursos Principais
+- ${longSingleSentenceFeature}
+- ${secondFeatureNoPeriod}
+`;
+    const parsed = parseReadmeContent(md, 'cami-brand-identity-skill');
+    expect(parsed.summaryParagraphs[0]).toBe(longSingleSentenceIntro);
+    expect(parsed.features[0]).toBe(longSingleSentenceFeature);
+
+    const repo: RepoAnalysis = {
+      ...sampleRepoNoReadme,
+      cleanTitle: parsed.cleanTitle,
+      description: 'Skill oficial de Identidade Visual e Motor de Gamificação Estratégica para...',
+      summaryParagraphs: parsed.summaryParagraphs,
+      features: parsed.features,
+      sectionHeadings: parsed.sectionHeadings,
+      topics: ['gamedev', 'gamification', 'design-system'],
+      homepageUrl: 'https://marquesbelem.github.io/cami-brand-identity-skill/',
+      hasReadme: true,
+    };
+
+    for (const angle of ['showcase', 'devlog', 'technical'] as const) {
+      const bundle = buildPostsFromAnalysis(repo, 'pt', angle);
+      for (const post of [bundle.short, bundle.elaborated]) {
+        expect(post.content).not.toContain('...');
+        expect(post.content).not.toContain('…');
+        expect(post.charCount).toBeLessThanOrEqual(2850);
+
+        const bulletLines = post.content
+          .split('\n')
+          .filter((line) => line.startsWith('• ') || line.startsWith('▸ '));
+        for (const bullet of bulletLines) {
+          expect(bullet).toMatch(/[.!?][)"'”’\]]*$/);
+        }
+      }
+      expect(bundle.short.content).toContain(longSingleSentenceIntro);
+      expect(bundle.elaborated.content).toContain(longSingleSentenceIntro);
+      expect(bundle.elaborated.content).toContain(`${longSingleSentenceFeature}.`);
+    }
+  });
 });
 
 describe('i18n dictionary parity', () => {

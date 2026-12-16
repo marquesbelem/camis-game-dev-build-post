@@ -1,10 +1,11 @@
 import type { RepoImageItem, RepoPlatform } from '@/types/repo';
 import {
   REMOVED_CODE_SENTINEL,
-  isSafeInlineToken,
+  keepCompleteSentencesWithinLimit,
   sanitizeItem,
   sanitizeProse,
   stripCodeAndActiveContent,
+  unwrapSafeInlineCode,
 } from '@/lib/security/content-safety';
 
 export interface ReadmeImageContext {
@@ -40,10 +41,38 @@ const BOILERPLATE_PATTERNS = [
 ];
 
 const FEATURE_SECTION_HINTS =
-  /(feature|funcionalidade|recurso|highlight|what it does|o que faz|capabilit|diferencia|objetivo|about|sobre|overview)/i;
+  /(feature|funcionalidade|recurso|highlight|what it does|o que faz|capabilit|diferencia|objetivo|about|sobre|overview|pilar|pillar|m[óo]dulo|module|entrega|deliverable|experi[êe]ncia|experience|como funciona|how it works|mec[âa]nica|mechanic|gameplay)/i;
 
-const IGNORE_SECTION_HINTS =
-  /(install|instala[çc][ãa]o|setup|getting started|como rodar|usage|uso|license|licen[çc]a|contribut|autor|author|credit|acknowledg|changelog)/i;
+export const IGNORE_SECTION_HINTS =
+  /(install|instala[çc][ãa]o|instalar|setup|configura[çc][ãa]o inicial|getting started|quick\s*start|como rodar|como executar|como clonar|clonar|clonando|\bclone\b|executar localmente|executar em desenvolvimento|rodar localmente|pr[ée]-?requisito|prerequisite|requirement|depend[êe]ncia|dependenc|usage|como usar|como utilizar|\buso\b|subm[óo]dulo|submodule|testes?\s*,?\s*lint|running tests|atalhos? de teclado|keyboard shortcuts|exemplos? de prompts?|license|licen[çc]a|contribut|autor|author|credit|acknowledg|changelog)/i;
+
+const CLONE_OR_SUBMODULE_PROSE_REGEX =
+  /\b(?:clonar|clonado|clonando|clonou|clone\s+(?:the|this|o|este|esse)\s+reposit[óo]rio|--recurse-submodules|--init\b|--recursive\b|git\s+submodule)\b/i;
+
+const DANGLING_EXECUTION_LEADIN_REGEX =
+  /\b(?:caso\s+j[áa]\s+tenha\s+clonado|if\s+you\s+(?:already\s+)?cloned\s+without)\b/i;
+
+const EXECUTION_COLON_ITEM_REGEX =
+  /\b(?:execute|rode|digite|insira|cole|run|type|paste|execute\s+the\s+following|run\s+the\s+following)\s*:\s*\)*\s*$/i;
+
+const LOCAL_DEV_SERVER_REGEX =
+  /\b(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0):\d+\b|^(?:acesse|abra|navegue\s+para|open|visit|navigate\s+to)\s+(?:https?:\/\/)?localhost\b|\b(?:copie\s+o\s+arquivo\s+\.env|copy\s+\.env\.example|create\s+a\s+\.env\s+file|instale\s+as\s+depend[êe]ncias|install\s+(?:the\s+)?dependencies)\b/i;
+
+const FOOTER_SIGNATURE_REGEX =
+  /^(?:desenvolvido\s+por|developed\s+by|feito\s+com\s+❤️?\s+por|made\s+with\s+❤️?\s+by)\b/i;
+
+export function isSetupOrInstructionProse(text: string, isListItem = false): boolean {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return false;
+  if (BOILERPLATE_PATTERNS.some((rx) => rx.test(clean))) return true;
+  if (CLONE_OR_SUBMODULE_PROSE_REGEX.test(clean)) return true;
+  if (DANGLING_EXECUTION_LEADIN_REGEX.test(clean)) return true;
+  if (LOCAL_DEV_SERVER_REGEX.test(clean)) return true;
+  if (FOOTER_SIGNATURE_REGEX.test(clean)) return true;
+  if (!isListItem && /:\s*\)*\s*$/.test(clean)) return true;
+  if (isListItem && EXECUTION_COLON_ITEM_REGEX.test(clean)) return true;
+  return false;
+}
 
 const BADGE_URL_PATTERNS = [
   'shields.io',
@@ -72,10 +101,11 @@ function stripInlineMarkdown(text: string): string {
   return text
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // remove markdown images
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // keep anchor text
-    .replace(/<[^>]+>/g, ' ') // strip HTML tags
-    .replace(/`([^`]+)`/g, (_m, inner: string) =>
-      isSafeInlineToken(inner) ? inner : ` ${REMOVED_CODE_SENTINEL} `
-    ) // mantém só termos técnicos inofensivos; comandos/código inline viram marcador e são descartados
+    .replace(/`([^`]+)`/g, (_m, inner: string) => {
+      const unwrapped = unwrapSafeInlineCode(inner);
+      return unwrapped !== null ? unwrapped : ` ${REMOVED_CODE_SENTINEL} `;
+    }) // mantém termos técnicos e rótulos seguros; comandos/código inline viram marcador e são descartados
+    .replace(/<(?!\/?dev\b)[^>]+>/gi, ' ') // strip HTML tags (preserva marca decorativa </dev>)
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/__([^_]+)__/g, '$1')
     .replace(/\*([^*]+)\*/g, '$1')
@@ -307,25 +337,64 @@ export function parseReadmeContent(
     proseLength += snippet.length + 1;
   };
 
-  let currentHeading = '';
+  const headingStack: Array<{ level: number; text: string }> = [];
   let paragraphBuffer: string[] = [];
+  let pendingFeatureGroup: string | null = null;
+
+  const inIgnoredSection = () =>
+    headingStack.some((h) => IGNORE_SECTION_HINTS.test(h.text));
+  const inFeatureSection = () =>
+    !inIgnoredSection() && headingStack.some((h) => FEATURE_SECTION_HINTS.test(h.text));
+
+  const pushHeading = (level: number, rawTitle: string) => {
+    const rawHeadingText = stripInlineMarkdown(rawTitle);
+    const safeHeading = sanitizeItem(rawHeadingText, 120);
+    if (rawHeadingText && !safeHeading.text) blockedSnippets += 1;
+    const headingText = safeHeading.text ?? '';
+
+    while (headingStack.length > 0 && headingStack[headingStack.length - 1].level >= level) {
+      headingStack.pop();
+    }
+
+    if (level === 1 && !cleanTitle && headingText) {
+      cleanTitle = headingText;
+    } else if (level >= 2) {
+      const effectiveHeading = headingText || rawHeadingText;
+      if (effectiveHeading) {
+        headingStack.push({ level, text: effectiveHeading });
+      }
+      if (
+        headingText &&
+        headingText.length <= 80 &&
+        !inIgnoredSection() &&
+        !isSetupOrInstructionProse(headingText) &&
+        sectionHeadings.length < 8 &&
+        !sectionHeadings.includes(headingText)
+      ) {
+        sectionHeadings.push(headingText);
+        pushProse(headingText);
+      }
+    }
+  };
 
   const flushParagraph = () => {
     if (paragraphBuffer.length === 0) return;
-    const joined = stripInlineMarkdown(paragraphBuffer.join(' '));
+    const cleanedLines = paragraphBuffer.map((line) => line.replace(/^\s*>\s*/, ''));
+    const joined = stripInlineMarkdown(cleanedLines.join(' '));
     paragraphBuffer = [];
 
-    if (joined.length < 35) return;
-    if (BOILERPLATE_PATTERNS.some((rx) => rx.test(joined))) return;
+    if (joined.length < 28) return;
     if (/^[-=*_]{3,}$/.test(joined)) return;
-    if (!IGNORE_SECTION_HINTS.test(currentHeading)) {
-      const safe = sanitizeProse(joined);
-      blockedSnippets += safe.removed;
-      if (!safe.text || safe.text.length < 35) return;
-      pushProse(safe.text);
-      if (summaryParagraphs.length < 4) {
-        summaryParagraphs.push(safe.text);
-      }
+    if (inIgnoredSection() || isSetupOrInstructionProse(joined)) return;
+
+    const safe = sanitizeProse(joined);
+    blockedSnippets += safe.removed;
+    if (!safe.text || safe.text.length < 28) return;
+    if (isSetupOrInstructionProse(safe.text)) return;
+
+    pushProse(safe.text);
+    if (summaryParagraphs.length < 6) {
+      summaryParagraphs.push(safe.text);
     }
   };
 
@@ -338,6 +407,7 @@ export function parseReadmeContent(
 
     if (!trimmed) {
       flushParagraph();
+      pendingFeatureGroup = null;
       previousLineBlank = true;
       continue;
     }
@@ -359,9 +429,52 @@ export function parseReadmeContent(
     if (
       trimmed.startsWith('<!--') ||
       trimmed.startsWith('[![') ||
-      /^!\[[^\]]*\]\([^)]*\)$/.test(trimmed) ||
-      /^<(p|div|a|img|br|hr|center|table|tr|td|th)[\s>]/i.test(trimmed)
+      /^!\[[^\]]*\]\([^)]*\)$/.test(trimmed)
     ) {
+      continue;
+    }
+
+    // Skip Markdown table rows and separators
+    if (
+      (trimmed.startsWith('|') && trimmed.endsWith('|')) ||
+      /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(trimmed)
+    ) {
+      flushParagraph();
+      inListContext = false;
+      pendingFeatureGroup = null;
+      continue;
+    }
+
+    // HTML headings (<h1>..<h4>)
+    const htmlHeadingMatch = trimmed.match(/^<h([1-4])\b[^>]*>([\s\S]*?)<\/h\1>$/i);
+    if (htmlHeadingMatch) {
+      flushParagraph();
+      inListContext = false;
+      pendingFeatureGroup = null;
+      pushHeading(Number(htmlHeadingMatch[1]), htmlHeadingMatch[2]);
+      continue;
+    }
+
+    // HTML-wrapped lines: skip pure tags without prose; keep lines with real text (e.g., <p align="center">...</p>)
+    if (/^<\/?[a-z][^>]*>/i.test(trimmed)) {
+      const strippedHtmlText = stripInlineMarkdown(trimmed);
+      if (!strippedHtmlText) {
+        if (/^<\/?(?:p|div|center|br|hr|table|tr|td|th|ul|ol|li|section|header|footer|blockquote|details|summary)\b/i.test(trimmed)) {
+          flushParagraph();
+          inListContext = false;
+          pendingFeatureGroup = null;
+        }
+        continue;
+      }
+      if (/^<(?:p|div|center|blockquote)\b/i.test(trimmed)) {
+        flushParagraph();
+        inListContext = false;
+        pendingFeatureGroup = null;
+      }
+      paragraphBuffer.push(trimmed);
+      if (/<\/(?:p|div|center|blockquote)>\s*$/i.test(trimmed)) {
+        flushParagraph();
+      }
       continue;
     }
 
@@ -370,26 +483,8 @@ export function parseReadmeContent(
     if (headingMatch) {
       flushParagraph();
       inListContext = false;
-      const level = headingMatch[1].length;
-      const rawHeadingText = stripInlineMarkdown(headingMatch[2]);
-      const safeHeading = sanitizeItem(rawHeadingText, 100);
-      if (rawHeadingText && !safeHeading.text) blockedSnippets += 1;
-      const headingText = safeHeading.text ?? '';
-      if (level === 1 && !cleanTitle && headingText) {
-        cleanTitle = headingText;
-      } else if (
-        level >= 2 &&
-        headingText &&
-        headingText.length <= 80 &&
-        !IGNORE_SECTION_HINTS.test(headingText) &&
-        !BOILERPLATE_PATTERNS.some((rx) => rx.test(headingText)) &&
-        sectionHeadings.length < 8 &&
-        !sectionHeadings.includes(headingText)
-      ) {
-        sectionHeadings.push(headingText);
-        pushProse(headingText);
-      }
-      currentHeading = headingText || rawHeadingText;
+      pendingFeatureGroup = null;
+      pushHeading(headingMatch[1].length, headingMatch[2]);
       continue;
     }
 
@@ -398,37 +493,66 @@ export function parseReadmeContent(
     if (listMatch) {
       flushParagraph();
       inListContext = true;
+      const indent = rawLine.match(/^[ \t]*/)?.[0].replace(/\t/g, '  ').length ?? 0;
       const strippedItem = stripInlineMarkdown(listMatch[1]);
-      const safeItem = sanitizeItem(strippedItem);
+      const safeItem = sanitizeItem(strippedItem, 1200);
       if (strippedItem && !safeItem.text) {
         blockedSnippets += 1;
         continue;
       }
       const cleanItem = safeItem.text ?? '';
       if (
-        cleanItem.length >= 12 &&
-        cleanItem.length <= 220 &&
-        !BOILERPLATE_PATTERNS.some((rx) => rx.test(cleanItem)) &&
-        !IGNORE_SECTION_HINTS.test(currentHeading)
+        cleanItem.length >= 10 &&
+        cleanItem.length <= 1200 &&
+        !inIgnoredSection() &&
+        !isSetupOrInstructionProse(cleanItem, true)
       ) {
-        pushProse(cleanItem);
-        if (FEATURE_SECTION_HINTS.test(currentHeading)) {
-          if (preferredFeatures.length < 6) preferredFeatures.push(cleanItem);
-        } else if (fallbackFeatures.length < 6) {
-          fallbackFeatures.push(cleanItem);
+        if (indent <= 1 && cleanItem.endsWith(':') && cleanItem.length <= 75) {
+          pendingFeatureGroup = cleanItem.replace(/:+\s*$/, '').trim();
+          pushProse(cleanItem);
+          continue;
+        }
+
+        if (indent <= 1) {
+          pendingFeatureGroup = null;
+        }
+
+        const contextualItem =
+          indent >= 2 && pendingFeatureGroup && !cleanItem.includes(':')
+            ? keepCompleteSentencesWithinLimit(`${pendingFeatureGroup}: ${cleanItem}`, 1200)
+            : cleanItem;
+
+        pushProse(contextualItem);
+        if (inFeatureSection()) {
+          if (preferredFeatures.length < 8 && !preferredFeatures.includes(contextualItem)) {
+            preferredFeatures.push(contextualItem);
+          }
+        } else if (fallbackFeatures.length < 8 && !fallbackFeatures.includes(contextualItem)) {
+          fallbackFeatures.push(contextualItem);
         }
       }
       continue;
     }
 
     // Regular text line
-    if (!/^(?: {2,}|\t)/.test(rawLine)) inListContext = false;
+    if (!/^(?: {2,}|\t)/.test(rawLine)) {
+      inListContext = false;
+      pendingFeatureGroup = null;
+    }
     paragraphBuffer.push(trimmed);
   }
 
   flushParagraph();
 
-  const features = preferredFeatures.length > 0 ? preferredFeatures : fallbackFeatures;
+  const features = [...preferredFeatures];
+  if (features.length < 6) {
+    for (const item of fallbackFeatures) {
+      if (features.length >= 8) break;
+      if (!features.includes(item)) {
+        features.push(item);
+      }
+    }
+  }
 
   return {
     cleanTitle: cleanTitle || humanizeRepoName(repoName),

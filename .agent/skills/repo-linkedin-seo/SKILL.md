@@ -53,9 +53,9 @@ Esta skill define a arquitetura, heurísticas e regras de copywriting técnico u
 - Remove badges (`shields.io`, links com imagem), tags HTML decorativas e blocos de código extensos.
 - Converte links Markdown `[texto](url)` em `texto`.
 - Extrai:
-  - `cleanTitle`: título principal limpo.
-  - `summaryParagraphs`: até 4 parágrafos reais de resumo (combinando `README` e documentos suplementares sem duplicação), ignorando linhas de boilerplate ("clone the repo", "npm install", índices).
-  - `features`: até 6 itens reais de listas de funcionalidades/recursos.
+  - `cleanTitle`: título principal limpo (preservando termos decorativos seguros como `</dev>`).
+  - `summaryParagraphs`: até 6 parágrafos reais de resumo (combinando `README` e documentos suplementares sem duplicação, preservando parágrafos em `<p>`/`<div>` HTML e termos seguros entre crases), ignorando linhas de boilerplate ("clone the repo", "npm install", tabelas Markdown, índices).
+  - `features`: até 8 itens reais de listas de funcionalidades/recursos (contextualizando sub-itens aninhados sob grupos terminados em `:`).
   - `sectionHeadings`: até 8 cabeçalhos H2–H4 autênticos do documento (ignorando seções de instalação/licença/boilerplate).
   - `proseSample`: amostra de prosa limpa preservando pontuação (`!`) e emojis reais para análise de voz.
   - `detectedDemoUrl`: URL de produção/demo encontrada quando não há `homepage` configurada.
@@ -97,12 +97,12 @@ Heurísticas determinísticas sobre `proseSamples`, `sectionHeadings`, `descript
    - Pergunta aberta relevante ao final (convidando feedback técnico, troca de experiências ou code review), além do link direto para o repositório (e demo, se houver).
 
 ### 3.2 As 2 Opções Obrigatórias + 3 Ângulos
-- **Opção 1 — Post Curto (380 a 700 caracteres)**: Direto ao ponto, ideal para atualizações rápidas, sprints e leitura veloz no feed mobile.
-- **Opção 2 — Post Elaborado (1.000 a 2.100 caracteres)**: Storytelling estruturado (Hook -> Contexto/Problema -> O que foi construído com evidências reais -> Stack & Arquitetura -> Link + CTA + Hashtags).
+- **Opção 1 — Post Curto (380 a 750 caracteres)**: Direto ao ponto, com hook completo sem corte de reticências (`<= 172` chars) e parágrafo de abertura integral (sem cortes no meio da frase).
+- **Opção 2 — Post Elaborado (até 2.800 caracteres)**: Exploração completa do produto com dados reais (Hook completo -> Visão & Proposta do Produto com múltiplos parágrafos ou síntese real -> Funcionalidades e Experiência do Produto com até 6 entregas -> Frentes/Pilares documentados, estrutura modular ou marcos no Git -> Stack até 7 itens -> Acesso ao Produto/Demo + Repositório + CTA focado no produto + Hashtags).
 - **Ângulos**:
-  - `showcase`: Foco em produto final, valor entregue e portfólio real.
+  - `showcase`: Foco em produto final, experiência entregue, frentes exploradas e valor real.
   - `devlog`: Foco em jornada de construção, evolução recente (commits) e aprendizados práticos.
-  - `technical`: Foco em arquitetura, escolhas de stack, manifestos e engenharia aplicada.
+  - `technical`: Foco em arquitetura, escolhas de stack, organização modular e engenharia aplicada.
 
 ### 3.3 Adaptação de Copywriting ao Tom de Voz e Linguagem Original
 1. **Idioma Efetivo**: Por padrão (`respectRepoLocale`), o idioma do post segue o idioma predominante dos documentos do repositório (`dominantLocale`), evitando posts bilíngues misturados; se o repositório for bilíngue (tiver conteúdo no idioma solicitado) ou o usuário alternar manualmente o idioma, o motor seleciona os parágrafos correspondentes.

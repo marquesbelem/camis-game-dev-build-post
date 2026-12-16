@@ -101,10 +101,10 @@ export function sanitizeRepoAnalysis(analysis: RepoAnalysis): RepoAnalysis {
     ...analysis,
     name: safeName,
     url: safeUrl,
-    description: prose(analysis.description, 400),
-    cleanTitle: item(analysis.cleanTitle, 100) ?? fallbackTitle,
-    summaryParagraphs: analysis.summaryParagraphs.map((p) => prose(p)).filter(notNull),
-    features: analysis.features.map((f) => item(f)).filter(notNull),
+    description: prose(analysis.description, 1200),
+    cleanTitle: item(analysis.cleanTitle, 160) ?? fallbackTitle,
+    summaryParagraphs: analysis.summaryParagraphs.map((p) => prose(p, 2400)).filter(notNull),
+    features: analysis.features.map((f) => item(f, 1200)).filter(notNull),
     sectionHeadings: (analysis.sectionHeadings ?? []).map((h) => item(h, 80)).filter(notNull),
     techStack,
     languages,
@@ -119,7 +119,7 @@ export function sanitizeRepoAnalysis(analysis: RepoAnalysis): RepoAnalysis {
     homepageUrl: homepageCandidate,
     recentCommits: analysis.recentCommits
       .map((commit) => {
-        const message = item(commit.message, 160);
+        const message = item(commit.message, 400);
         if (!message) return null;
         return {
           sha: COMMIT_SHA_REGEX.test(commit.sha) ? commit.sha : '',

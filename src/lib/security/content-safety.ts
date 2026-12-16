@@ -168,20 +168,105 @@ export function isUnsafeForPost(text: string): boolean {
   return looksLikePromptInjection(text) || looksLikeCommandOrCode(text);
 }
 
+const ABBREVIATION_END_REGEX = /\b(?:ex|e\.g|i\.e|etc|vs|dr|sr|sra|no|fig|cap|p|v\d+)\.$/i;
+
+export function splitSentencesPreservingAbbreviations(text: string): string[] {
+  const rawParts = text.split(/(?<=[.!?][)"'”’\]]*)\s+/);
+  const merged: string[] = [];
+  for (const part of rawParts) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    if (merged.length > 0 && ABBREVIATION_END_REGEX.test(merged[merged.length - 1])) {
+      merged[merged.length - 1] = `${merged[merged.length - 1]} ${trimmed}`;
+    } else {
+      merged.push(trimmed);
+    }
+  }
+  return merged;
+}
+
+const DANGLING_CONNECTOR_WORD_REGEX =
+  /\s+\b(?:e|ou|com|sem|de|do|da|dos|das|em|no|na|nos|nas|para|por|que|um|uma|o|a|os|as|and|or|with|without|of|in|on|for|to|from|by|the|a|an|that)$/i;
+
+export function ensureCompleteSentence(text: string): string {
+  let clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+
+  const hadEllipsis = /(?:\.{2,}|…)+\s*$/.test(clean);
+  if (hadEllipsis) {
+    clean = clean.replace(/(?:\.{2,}|…)+\s*$/, '').trim();
+    clean = clean.replace(/[,;:\-–—]+\s*$/, '').trim();
+    clean = clean.replace(DANGLING_CONNECTOR_WORD_REGEX, '').trim();
+  }
+
+  clean = clean.replace(/[,;:\-–—]+\s*$/, '').trim();
+  if (!clean) return '';
+  if (!/[.!?][)"'”’\]]*$/.test(clean)) {
+    clean = `${clean}.`;
+  }
+  return clean;
+}
+
+export function keepCompleteSentencesWithinLimit(text: string, maxLen: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  if (maxLen <= 1) return clean.slice(0, Math.max(0, maxLen));
+
+  const sentences = splitSentencesPreservingAbbreviations(clean);
+  let acc = '';
+  for (const sentence of sentences) {
+    const candidate = acc ? `${acc} ${sentence}` : sentence;
+    if (candidate.length <= maxLen) {
+      acc = candidate;
+    } else {
+      break;
+    }
+  }
+
+  if (acc.length >= 15) {
+    return acc;
+  }
+
+  const sliced = clean.slice(0, maxLen - 1);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const cut = (lastSpace > Math.floor(maxLen * 0.4) ? sliced.slice(0, lastSpace) : sliced)
+    .replace(/[,;:\-–—\s]+$/, '')
+    .replace(DANGLING_CONNECTOR_WORD_REGEX, '')
+    .trim();
+  const base = cut || sliced.trim();
+  return /[.!?]$/.test(base) ? base : `${base}.`;
+}
+
+export function truncateGracefully(text: string, maxLen: number): string {
+  return keepCompleteSentencesWithinLimit(text, maxLen);
+}
+
 // ---------------------------------------------------------------------------
 // Código inline e blocos de código em Markdown/HTML
 // ---------------------------------------------------------------------------
 
-const SAFE_INLINE_TOKEN_REGEX = /^[\p{L}\p{N}][\p{L}\p{N}.+#@/-]{0,39}$/u;
-
 /**
- * Um trecho de código inline só é mantido no texto quando é um único termo técnico inofensivo
- * (ex.: `Next.js`, `C#`, `useState`). Qualquer outra coisa é tratada como comando/código.
+ * Um trecho de código inline só é mantido no texto quando não contém comandos, código executável,
+ * prompt injection ou tags HTML ativas. Termos técnicos e rótulos curtos (ex.: `Next.js`,
+ * `Técnico & Formal`, `Alt + 1`, `--accent`, `/cami-init`, `</dev>`) são preservados como texto.
  */
-export function isSafeInlineToken(inner: string): boolean {
+export function unwrapSafeInlineCode(inner: string): string | null {
   const token = normalizeText(inner);
-  if (!SAFE_INLINE_TOKEN_REGEX.test(token)) return false;
-  return !looksLikeCommandOrCode(token) && !looksLikePromptInjection(token);
+  if (!token) return '';
+  if (token.length > 85) return null;
+  if (looksLikePromptInjection(token) || looksLikeCommandOrCode(token)) return null;
+  if (/[{}[\];$\\`]/.test(token) || token.includes('&&') || token.includes('||')) {
+    return null;
+  }
+  if (/<[A-Za-z!/]/.test(token) && !/^<\/?dev>$/i.test(token)) {
+    return null;
+  }
+  return token;
+}
+
+export function isSafeInlineToken(inner: string): boolean {
+  const unwrapped = unwrapSafeInlineCode(inner);
+  return unwrapped !== null && unwrapped.length > 0;
 }
 
 export interface StrippedMarkdown {
@@ -210,7 +295,8 @@ export function stripCodeAndActiveContent(rawMarkdown: string): StrippedMarkdown
       count('\n')
     )
     .replace(/<code\b[^>]*>([\s\S]*?)<\/code\s*>/gi, (_match, inner: string) => {
-      if (isSafeInlineToken(inner)) return inner;
+      const unwrapped = unwrapSafeInlineCode(inner);
+      if (unwrapped !== null) return unwrapped;
       removedBlocks += 1;
       return ` ${REMOVED_CODE_SENTINEL} `;
     })
@@ -232,12 +318,12 @@ export interface SanitizedText {
  * Sanitiza um parágrafo de prosa: descarta o parágrafo inteiro se houver tentativa de prompt
  * injection e remove, frase a frase, qualquer comando ou trecho de código.
  */
-export function sanitizeProse(text: string, maxLen = 600): SanitizedText {
+export function sanitizeProse(text: string, maxLen = 2400): SanitizedText {
   const clean = normalizeText(text);
   if (!clean) return { text: null, removed: 0 };
   if (looksLikePromptInjection(clean)) return { text: null, removed: 1 };
 
-  const sentences = clean.split(/(?<=[.!?…])\s+/);
+  const sentences = splitSentencesPreservingAbbreviations(clean);
   const kept = sentences.filter((sentence) => !looksLikeCommandOrCode(sentence));
   const removed = sentences.length - kept.length;
   const joined = kept.join(' ').trim();
@@ -245,15 +331,15 @@ export function sanitizeProse(text: string, maxLen = 600): SanitizedText {
   if (joined.length < 3) {
     return { text: null, removed: Math.max(1, removed) };
   }
-  return { text: joined.length > maxLen ? joined.slice(0, maxLen).trim() : joined, removed };
+  return { text: keepCompleteSentencesWithinLimit(joined, maxLen), removed };
 }
 
 /** Sanitiza um item curto (tópico de lista, título, commit): é mantido inteiro ou descartado. */
-export function sanitizeItem(text: string, maxLen = 220): SanitizedText {
+export function sanitizeItem(text: string, maxLen = 1200): SanitizedText {
   const clean = normalizeText(text);
   if (!clean) return { text: null, removed: 0 };
   if (isUnsafeForPost(clean)) return { text: null, removed: 1 };
-  return { text: clean.length > maxLen ? clean.slice(0, maxLen).trim() : clean, removed: 0 };
+  return { text: keepCompleteSentencesWithinLimit(clean, maxLen), removed: 0 };
 }
 
 function isPrivateOrLocalHost(hostname: string): boolean {

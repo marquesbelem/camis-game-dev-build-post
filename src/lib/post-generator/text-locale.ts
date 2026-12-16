@@ -25,50 +25,124 @@ export function detectTextLocale(text: string): Locale | 'unknown' {
   return 'unknown';
 }
 
-export function pickBestRepoSummary(
-  analysis: Pick<RepoAnalysis, 'description' | 'summaryParagraphs'>,
-  preferredLocale: Locale
-): string | null {
-  const candidates: string[] = [];
-  if (analysis.description && analysis.description.trim().length >= 12) {
-    candidates.push(analysis.description.trim());
+export function isTruncatedSnippet(text: string): boolean {
+  return /(?:\.{3}|…)\s*$/.test(text.trim());
+}
+
+function normalizeWordsForComparison(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+export function areNearDuplicateParagraphs(a: string, b: string): boolean {
+  const wordsA = normalizeWordsForComparison(a);
+  const wordsB = normalizeWordsForComparison(b);
+  if (wordsA.length === 0 || wordsB.length === 0) return false;
+
+  const joinedA = wordsA.join(' ');
+  const joinedB = wordsB.join(' ');
+  const shorterLen = Math.min(joinedA.length, joinedB.length);
+  if (shorterLen >= 18 && (joinedA.startsWith(joinedB) || joinedB.startsWith(joinedA))) {
+    return true;
   }
-  for (const paragraph of analysis.summaryParagraphs) {
-    if (paragraph.trim().length >= 20) {
-      candidates.push(paragraph.trim());
+
+  const setA = new Set(wordsA);
+  const setB = new Set(wordsB);
+  let intersection = 0;
+  for (const w of setA) {
+    if (setB.has(w)) intersection += 1;
+  }
+  const minSize = Math.min(setA.size, setB.size);
+  return minSize > 0 && intersection / minSize >= 0.8;
+}
+
+interface CandidateParagraph {
+  text: string;
+  source: 'description' | 'summary';
+  locale: Locale | 'unknown';
+}
+
+function deduplicateAndOrderBucket(bucket: CandidateParagraph[]): string[] {
+  const deduped: CandidateParagraph[] = [];
+
+  for (const item of bucket) {
+    const existingIdx = deduped.findIndex((d) => areNearDuplicateParagraphs(d.text, item.text));
+    if (existingIdx === -1) {
+      deduped.push(item);
+      continue;
+    }
+
+    const existing = deduped[existingIdx];
+    const existingTruncated = isTruncatedSnippet(existing.text);
+    const itemTruncated = isTruncatedSnippet(item.text);
+
+    if (
+      (existingTruncated && !itemTruncated) ||
+      (existingTruncated === itemTruncated && item.text.length > existing.text.length)
+    ) {
+      deduped[existingIdx] = item;
     }
   }
 
-  if (candidates.length === 0) return null;
+  if (deduped.length >= 2 && deduped[0].source === 'description') {
+    const firstSummaryIdx = deduped.findIndex((c) => c.source === 'summary');
+    if (firstSummaryIdx > 0) {
+      const desc = deduped[0].text;
+      const summary = deduped[firstSummaryIdx].text;
+      const shouldPromoteSummary =
+        (isTruncatedSnippet(desc) && !isTruncatedSnippet(summary)) ||
+        (desc.length < 55 && summary.length >= desc.length + 25);
 
-  const matched = candidates.find((text) => detectTextLocale(text) === preferredLocale);
-  return matched ?? candidates[0];
+      if (shouldPromoteSummary) {
+        const [promoted] = deduped.splice(firstSummaryIdx, 1);
+        deduped.unshift(promoted);
+      }
+    }
+  }
+
+  return deduped.map((c) => c.text);
 }
 
 export function pickRepoParagraphsForLocale(
   analysis: Pick<RepoAnalysis, 'description' | 'summaryParagraphs'>,
   preferredLocale: Locale
 ): string[] {
-  const rawCandidates: string[] = [];
+  const rawCandidates: CandidateParagraph[] = [];
+  const hasUntruncatedSummary = analysis.summaryParagraphs.some(
+    (p) => p.trim().length >= 20 && !isTruncatedSnippet(p)
+  );
   if (analysis.description && analysis.description.trim().length >= 12) {
-    rawCandidates.push(analysis.description.trim());
+    const text = analysis.description.trim();
+    if (!isTruncatedSnippet(text) || !hasUntruncatedSummary) {
+      rawCandidates.push({ text, source: 'description', locale: detectTextLocale(text) });
+    }
   }
   for (const paragraph of analysis.summaryParagraphs) {
     const clean = paragraph.trim();
-    if (clean.length >= 20 && !rawCandidates.includes(clean)) {
-      rawCandidates.push(clean);
+    if (clean.length >= 20 && !rawCandidates.some((c) => c.text === clean)) {
+      rawCandidates.push({ text: clean, source: 'summary', locale: detectTextLocale(clean) });
     }
   }
 
   if (rawCandidates.length === 0) return [];
 
-  const matched = rawCandidates.filter((text) => detectTextLocale(text) === preferredLocale);
-  const neutral = rawCandidates.filter((text) => detectTextLocale(text) === 'unknown');
-  const others = rawCandidates.filter(
-    (text) => detectTextLocale(text) !== preferredLocale && detectTextLocale(text) !== 'unknown'
+  const matched = deduplicateAndOrderBucket(
+    rawCandidates.filter((c) => c.locale === preferredLocale)
+  );
+  const neutral = deduplicateAndOrderBucket(
+    rawCandidates.filter((c) => c.locale === 'unknown')
+  );
+  const others = deduplicateAndOrderBucket(
+    rawCandidates.filter((c) => c.locale !== preferredLocale && c.locale !== 'unknown')
   );
 
   return [...matched, ...neutral, ...others];
+}
+
+export function pickBestRepoSummary(
+  analysis: Pick<RepoAnalysis, 'description' | 'summaryParagraphs'>,
+  preferredLocale: Locale
+): string | null {
+  return pickRepoParagraphsForLocale(analysis, preferredLocale)[0] ?? null;
 }
 
 export function resolveEffectiveLocale(
