@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { enDictionary } from '@/i18n/en';
 import { ptDictionary } from '@/i18n/pt';
 import { buildPostsFromAnalysis } from '@/lib/post-generator/generator';
-import { evaluateSeo } from '@/lib/post-generator/seo-scorer';
+import {
+  evaluateSeo,
+  getInsufficientContentTips,
+  hasSufficientContentForPosts,
+} from '@/lib/post-generator/seo-scorer';
 import { pickBestRepoSummary } from '@/lib/post-generator/text-locale';
 import { analyzeRepoVoice } from '@/lib/post-generator/voice-profiler';
 import {
@@ -317,6 +321,61 @@ Nós criamos esse jogo incrível com muito carinho para ser super divertido! Nos
       'README.md'
     );
     expect(selected).toEqual(['README.pt-BR.md', 'docs/architecture.md']);
+  });
+
+  it('flags completely empty or initial-commit-only repos as insufficient and returns actionable tips', () => {
+    const emptyRepo: RepoAnalysis = {
+      ...sampleRepoNoReadme,
+      description: null,
+      summaryParagraphs: [],
+      features: [],
+      techStack: [],
+      languages: [],
+      gameEngine: null,
+      projectCategory: 'software',
+      topics: [],
+      stars: 0,
+      forks: 0,
+      license: null,
+      homepageUrl: null,
+      recentCommits: [],
+      topDirectories: [],
+      hasReadme: false,
+      readmeLength: 0,
+    };
+
+    expect(hasSufficientContentForPosts(emptyRepo)).toBe(false);
+    const tips = getInsufficientContentTips(emptyRepo);
+    expect(tips).toContain('add_readme');
+    expect(tips).toContain('add_description');
+    expect(tips).toContain('add_initial_code');
+    expect(tips).toContain('add_features_list');
+    expect(tips).toContain('add_topics');
+
+    const initialCommitOnlyRepo: RepoAnalysis = {
+      ...emptyRepo,
+      recentCommits: [{ sha: '0000001', message: 'Initial commit', date: '' }],
+    };
+    expect(hasSufficientContentForPosts(initialCommitOnlyRepo)).toBe(false);
+  });
+
+  it('accepts repos with real README or stack/commits without README', () => {
+    expect(hasSufficientContentForPosts(sampleRepoNoReadme)).toBe(true);
+
+    const fallbackReadmeOnlyRepo: RepoAnalysis = {
+      ...sampleRepoNoReadme,
+      description: null,
+      techStack: [],
+      languages: [],
+      gameEngine: null,
+      recentCommits: [],
+      topDirectories: [],
+      hasReadme: true,
+      readmeLength: 160,
+      summaryParagraphs: ['A lightweight puzzle game prototype built to explore tile-based mechanics.'],
+      fetchedViaFallback: true,
+    };
+    expect(hasSufficientContentForPosts(fallbackReadmeOnlyRepo)).toBe(true);
   });
 });
 

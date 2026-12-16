@@ -66,12 +66,23 @@ export const ptDictionary = {
     tips: {
       add_readme: 'Adicione um arquivo README.md explicando o problema resolvido pelo projeto.',
       add_description: 'Preencha a descrição curta ("Sobre") do repositório no GitHub ou GitLab.',
+      add_initial_code:
+        'Envie os primeiros arquivos de código e manifestos (como package.json, project.godot ou ProjectVersion.txt) para identificarmos a stack.',
       add_topics: 'Adicione de 3 a 5 tópicos (etiquetas) no repositório para reforçar palavras-chave.',
       add_homepage:
         'Configure o link de demonstração ou página oficial do projeto para gerar mais cliques.',
       add_features_list: 'Liste as principais funcionalidades em tópicos na documentação do projeto.',
       keep_hook_short: 'Mantenha as 2 primeiras linhas abaixo de 180 caracteres antes do "…ver mais".',
     },
+  },
+  emptyRepoNotice: {
+    badge: 'Conteúdo insuficiente no repositório',
+    title: 'Este repositório ainda está vazio ou tem poucos arquivos para formar um post real',
+    description:
+      'Como o RepoPost não inventa funcionalidades nem tecnologias falsas, precisamos de um mínimo de contexto real (documentação, descrição ou código) antes de gerar suas publicações.',
+    tipsTitle: 'Dicas de melhoria para destravar suas publicações com alto SEO:',
+    retryButton: 'Analisar novamente',
+    openRepoButton: 'Abrir repositório',
   },
   posts: {
     angleLabel: 'Foco da publicação:',

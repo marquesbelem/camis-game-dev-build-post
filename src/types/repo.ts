@@ -100,18 +100,20 @@ export interface SeoCriterionResult {
   maxPoints: number;
 }
 
+export type SeoTipKey =
+  | 'add_readme'
+  | 'add_description'
+  | 'add_initial_code'
+  | 'add_features_list'
+  | 'add_topics'
+  | 'add_homepage'
+  | 'keep_hook_short';
+
 export interface SeoReport {
   score: number;
   tier: 'needs_work' | 'good' | 'excellent';
   criteria: SeoCriterionResult[];
-  tips: Array<
-    | 'add_readme'
-    | 'add_description'
-    | 'add_topics'
-    | 'add_homepage'
-    | 'add_features_list'
-    | 'keep_hook_short'
-  >;
+  tips: SeoTipKey[];
 }
 
 export interface GeneratedPost {
@@ -135,5 +137,7 @@ export interface GeneratedPostPair {
 
 export interface GeneratePostApiResponse {
   analysis: RepoAnalysis;
-  initialPosts: GeneratedPostPair;
+  initialPosts: GeneratedPostPair | null;
+  insufficientContent?: boolean;
+  tips?: SeoTipKey[];
 }

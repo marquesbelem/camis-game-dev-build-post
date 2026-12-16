@@ -17,6 +17,7 @@ Esta skill define a arquitetura, heurísticas e regras de copywriting técnico u
 3. **Fidelidade aos Dados Reais**:
    - Nunca inventar funcionalidades, métricas ou tecnologias que não estejam presentes no `README`, nos manifestos, na árvore de arquivos, nos tópicos ou nos commits recentes.
    - Se o repositório não possuir `README.md`, o motor extrai evidências reais da árvore de diretórios, manifestos, linguagens e últimos commits.
+   - Se o repositório estiver completamente vazio ou sem sinais mínimos suficientes (`hasSufficientContentForPosts` = `false`), o backend retorna `insufficientContent: true` (`initialPosts: null`) com dicas acionáveis de melhoria (`getInsufficientContentTips`) em vez de gerar posts genéricos.
 4. **Preservação do Tom de Voz e Linguagem dos Documentos**:
    - Os posts gerados devem espelhar o registro/tom (`technical_formal`, `direct_pragmatic` ou `casual_expressive`), a pessoa narrativa (`1ª pessoa singular`, `1ª pessoa plural` ou `impessoal/institucional`), a densidade de marcadores visuais/emojis (sóbrio sem emojis vs. moderado/expressivo), o vocabulário autoral (títulos de seção e terminologia de domínio) e o idioma predominante nos documentos e arquivos do repositório (`README*`, documentos `.md` suplementares, descrições de manifestos e histórico de commits).
    - Nunca sobrescrever repositórios sóbrios e técnicos com clichês informais, nem remover a energia e personalidade de devlogs criativos ou indies.

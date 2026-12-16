@@ -68,11 +68,22 @@ export const enDictionary: TranslationDictionary = {
     tips: {
       add_readme: 'Add a clear README.md explaining the problem your project solves.',
       add_description: 'Fill out the short About description on your GitHub/GitLab repository.',
+      add_initial_code:
+        'Push your initial source files and manifests (e.g., package.json, project.godot, or ProjectVersion.txt) so we can detect your tech stack.',
       add_topics: 'Add 3 to 5 repository Topics/Tags to strengthen keyword discoverability.',
       add_homepage: 'Set a Live Demo/Homepage URL on the repo to drive more clicks.',
       add_features_list: 'List key features as bullet points inside your README.',
       keep_hook_short: 'Keep the first 2 lines under 180 characters before the "see more" fold.',
     },
+  },
+  emptyRepoNotice: {
+    badge: 'Not enough repository content yet',
+    title: 'This repository is still empty or has too few files to craft a real post',
+    description:
+      'Because RepoPost never invents fake features or technologies, we need a minimum amount of real context (documentation, description, or code) before generating your posts.',
+    tipsTitle: 'Improvement tips to unlock high-SEO posts for this project:',
+    retryButton: 'Analyze again',
+    openRepoButton: 'Open repository',
   },
   posts: {
     angleLabel: 'Post angle:',

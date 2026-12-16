@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { extractPublicRepository, RepoExtractionError } from '@/lib/repo-extractor';
 import { buildPostsFromAnalysis } from '@/lib/post-generator/generator';
+import {
+  getInsufficientContentTips,
+  hasSufficientContentForPosts,
+} from '@/lib/post-generator/seo-scorer';
 import type { Locale, PostAngle } from '@/types/repo';
 
 export async function POST(request: Request) {
@@ -28,8 +32,23 @@ export async function POST(request: Request) {
 
   try {
     const analysis = await extractPublicRepository(rawUrl);
+    if (!hasSufficientContentForPosts(analysis)) {
+      return NextResponse.json(
+        {
+          analysis,
+          initialPosts: null,
+          insufficientContent: true,
+          tips: getInsufficientContentTips(analysis),
+        },
+        { status: 200 }
+      );
+    }
+
     const initialPosts = buildPostsFromAnalysis(analysis, locale, angle, { respectRepoLocale });
-    return NextResponse.json({ analysis, initialPosts }, { status: 200 });
+    return NextResponse.json(
+      { analysis, initialPosts, insufficientContent: false },
+      { status: 200 }
+    );
   } catch (err) {
     if (err instanceof RepoExtractionError) {
       const status =

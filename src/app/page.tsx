@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FooterBrand } from '@/components/FooterBrand';
 import { GuildSupportCard } from '@/components/GuildSupportCard';
 import { HeaderBar } from '@/components/HeaderBar';
+import { InsufficientRepoNoticeCard } from '@/components/InsufficientRepoNoticeCard';
 import { PostResultsSection } from '@/components/PostResultsSection';
 import { RepoInputCard } from '@/components/RepoInputCard';
 import { RepoInsightsAndSeoBar } from '@/components/RepoInsightsAndSeoBar';
@@ -14,6 +15,10 @@ import { useProgression } from '@/contexts/ProgressionContext';
 import { useRecentRepos } from '@/hooks/useRecentRepos';
 import { runViewTransition } from '@/lib/motion/view-transition';
 import { buildPostsFromAnalysis } from '@/lib/post-generator/generator';
+import {
+  getInsufficientContentTips,
+  hasSufficientContentForPosts,
+} from '@/lib/post-generator/seo-scorer';
 import type { GeneratePostApiResponse, Locale, PostAngle, RepoAnalysis } from '@/types/repo';
 
 export default function HomePage() {
@@ -32,12 +37,22 @@ export default function HomePage() {
     document.title = t.meta.title;
   }, [t.meta.title]);
 
+  const isSufficient = useMemo(
+    () => (analysis ? hasSufficientContentForPosts(analysis) : false),
+    [analysis]
+  );
+
+  const insufficientTips = useMemo(
+    () => (analysis && !isSufficient ? getInsufficientContentTips(analysis) : []),
+    [analysis, isSufficient]
+  );
+
   const posts = useMemo(() => {
-    if (!analysis) return null;
+    if (!analysis || !isSufficient) return null;
     return buildPostsFromAnalysis(analysis, manualLocaleOverride ?? locale, angle, {
       respectRepoLocale: manualLocaleOverride === null,
     });
-  }, [analysis, locale, manualLocaleOverride, angle]);
+  }, [analysis, isSufficient, locale, manualLocaleOverride, angle]);
 
   const handleHeaderLocaleSwitch = useCallback(() => {
     const nextLocale: Locale = locale === 'pt' ? 'en' : 'pt';
@@ -79,12 +94,14 @@ export default function HomePage() {
 
         setAnalysis(payload.analysis);
         setManualLocaleOverride(null);
-        addRecentRepo({
-          url: payload.analysis.url,
-          fullName: payload.analysis.fullName,
-          platform: payload.analysis.platform,
-        });
-        recordAction('analyze_repo', { repoUrl: payload.analysis.url });
+        if (!payload.insufficientContent && hasSufficientContentForPosts(payload.analysis)) {
+          addRecentRepo({
+            url: payload.analysis.url,
+            fullName: payload.analysis.fullName,
+            platform: payload.analysis.platform,
+          });
+          recordAction('analyze_repo', { repoUrl: payload.analysis.url });
+        }
       } catch {
         setErrorCode('NETWORK_ERROR');
       } finally {
@@ -177,8 +194,23 @@ export default function HomePage() {
           />
         </div>
 
+        {/* Aviso amigável para repositório vazio ou com conteúdo insuficiente */}
+        {analysis && !isSufficient && (
+          <div
+            className="camis-enter-stagger"
+            style={{ '--stagger-index': 0 } as React.CSSProperties}
+          >
+            <InsufficientRepoNoticeCard
+              analysis={analysis}
+              tips={insufficientTips}
+              isLoading={isLoading}
+              onRetry={handleAnalyze}
+            />
+          </div>
+        )}
+
         {/* Resultados: Raio-X + Pontuação SEO + 2 Opções de Publicação */}
-        {analysis && posts && (
+        {analysis && isSufficient && posts && (
           <div className="space-y-6">
             <div
               className="camis-enter-stagger"

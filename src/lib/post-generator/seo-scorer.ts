@@ -1,4 +1,67 @@
-import type { GeneratedPost, RepoAnalysis, SeoCriterionResult, SeoReport } from '@/types/repo';
+import type {
+  GeneratedPost,
+  RepoAnalysis,
+  SeoCriterionResult,
+  SeoReport,
+  SeoTipKey,
+} from '@/types/repo';
+
+export function hasSufficientContentForPosts(analysis: RepoAnalysis): boolean {
+  const hasMeaningfulDescription = Boolean(
+    analysis.description && analysis.description.trim().length >= 15
+  );
+  const hasDocProse =
+    analysis.summaryParagraphs.length > 0 ||
+    analysis.features.length > 0 ||
+    (analysis.hasReadme && analysis.readmeLength >= 40);
+  const hasCodeOrStructure =
+    analysis.techStack.length > 0 ||
+    analysis.languages.length > 0 ||
+    analysis.topDirectories.length > 0 ||
+    Boolean(analysis.gameEngine);
+  const hasCommitHistory = analysis.recentCommits.length > 0;
+
+  if (hasDocProse) return true;
+  if (hasMeaningfulDescription && (hasCodeOrStructure || hasCommitHistory || analysis.topics.length > 0)) {
+    return true;
+  }
+  if (hasCodeOrStructure && hasCommitHistory) return true;
+  if (analysis.techStack.length >= 2) return true;
+
+  return false;
+}
+
+export function getInsufficientContentTips(analysis: RepoAnalysis): SeoTipKey[] {
+  const tips: SeoTipKey[] = [];
+
+  if (
+    !analysis.hasReadme ||
+    (analysis.summaryParagraphs.length === 0 && analysis.features.length === 0)
+  ) {
+    tips.push('add_readme');
+  }
+  if (!analysis.description || analysis.description.trim().length < 15) {
+    tips.push('add_description');
+  }
+  if (
+    analysis.techStack.length === 0 &&
+    analysis.languages.length === 0 &&
+    analysis.topDirectories.length === 0
+  ) {
+    tips.push('add_initial_code');
+  }
+  if (analysis.features.length < 2) {
+    tips.push('add_features_list');
+  }
+  if (analysis.topics.length < 2) {
+    tips.push('add_topics');
+  }
+  if (!analysis.homepageUrl) {
+    tips.push('add_homepage');
+  }
+
+  return Array.from(new Set(tips)).slice(0, 5);
+}
 
 export function evaluateSeo(
   analysis: RepoAnalysis,
