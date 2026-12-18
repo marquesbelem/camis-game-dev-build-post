@@ -13,6 +13,7 @@ import { TierUpModal } from '@/components/gamification/TierUpModal';
 import { useAppPreferences } from '@/contexts/AppPreferencesContext';
 import { useProgression } from '@/contexts/ProgressionContext';
 import { useRecentRepos } from '@/hooks/useRecentRepos';
+import { trackEvent } from '@/lib/analytics';
 import { runViewTransition } from '@/lib/motion/view-transition';
 import { buildPostsFromAnalysis } from '@/lib/post-generator/generator';
 import { parseRepoUrl } from '@/lib/repo-extractor/url-parser';
@@ -109,6 +110,16 @@ export default function HomePage() {
             platform: payload.analysis.platform,
           });
           recordAction('analyze_repo', { repoUrl: payload.analysis.url });
+          trackEvent('generate_post', {
+            platform: payload.analysis.platform,
+            angle,
+            locale,
+          });
+        } else {
+          trackEvent('generate_post_insufficient', {
+            platform: payload.analysis.platform,
+            locale,
+          });
         }
       } catch {
         setErrorCode('NETWORK_ERROR');
@@ -125,9 +136,10 @@ export default function HomePage() {
       triggerSfx('clique');
       if (analysis) {
         recordAction('switch_angle', { repoUrl: analysis.url, angle: nextAngle });
+        trackEvent('switch_angle', { angle: nextAngle, locale });
       }
     },
-    [analysis, recordAction, triggerSfx]
+    [analysis, locale, recordAction, triggerSfx]
   );
 
   const handlePostCopied = useCallback(
@@ -140,9 +152,14 @@ export default function HomePage() {
           angle,
           variant,
         });
+        trackEvent('copy_post', {
+          variant,
+          angle,
+          locale,
+        });
       }
     },
-    [analysis, angle, pushToast, recordAction, t.toast.copied, triggerSfx]
+    [analysis, angle, locale, pushToast, recordAction, t.toast.copied, triggerSfx]
   );
 
   const handleImageCopied = useCallback(() => {
